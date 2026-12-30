@@ -1335,22 +1335,26 @@ fn live_new_phy_insert_keeps_connection(
             connected_ssid(&client).as_deref() == Some(HOTPLUG_SSID)
         });
 
-        // Plug the extra radio back in.
+        // Plug the extra radio back in and watch the existing association
+        // stay connected until the hot-plugged PHY finishes associating.
         move_phy_to_main_netns(&extra_phy, namespace.name());
         wait_for_interface(&extra);
-
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
-        while std::time::Instant::now() < deadline {
+        let deadline = std::time::Instant::now() + common::WAIT;
+        loop {
             assert_eq!(
                 connected_ssid(&client).as_deref(),
                 Some(HOTPLUG_SSID),
                 "the existing association dropped when a PHY appeared"
             );
+            if connected_ssid(&extra).as_deref() == Some(HOTPLUG_SSID) {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "timed out waiting for the hot-plugged PHY to associate"
+            );
             thread::sleep(Duration::from_millis(200));
         }
-        wait_for("the hot-plugged PHY to associate", common::WAIT, || {
-            connected_ssid(&extra).as_deref() == Some(HOTPLUG_SSID)
-        });
         assert_eq!(connected_ssid(&client).as_deref(), Some(HOTPLUG_SSID));
 
         session.apply(EMPTY_CONFIGURATION);
