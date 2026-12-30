@@ -18,10 +18,11 @@ use rtnetlink::packet_route::link::{
     InfoBondPort, InfoData, InfoHsr, InfoPortData, LinkAttribute, LinkInfo,
     LinkMessage,
 };
-use zyri::HIDE_SECRET_STR;
+use zyri::{HIDE_SECRET_STR, IpFamily, RouteType};
 
 use super::{
-    find_sysfs_link_in, is_wifi_phy, link_inet6_ra_flags, link_peer_ifindex,
+    KernelAddress, KernelRoute, find_sysfs_link_in, ipv6_from_kernel,
+    is_wifi_phy, link_inet6_ra_flags, link_peer_ifindex, route_from_kernel,
     wireguard_observation_from_parsed,
 };
 
@@ -31,6 +32,67 @@ fn link_peer_ifindex_reads_the_peer_attribute() {
     assert_eq!(link_peer_ifindex(&message), None);
     message.attributes.push(LinkAttribute::Link(7));
     assert_eq!(link_peer_ifindex(&message), Some(7));
+}
+
+#[test]
+fn ipv6_dynamic_detection_ignores_ipv4_addresses() {
+    let ipv4 = KernelAddress {
+        ifindex: 7,
+        family: IpFamily::Ipv4,
+        address: IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10)),
+        prefix_len: 24,
+        preferred_lifetime_seconds: Some(3600),
+        valid_lifetime_seconds: Some(3600),
+    };
+    let ipv6 = KernelAddress {
+        ifindex: 7,
+        family: IpFamily::Ipv6,
+        address: IpAddr::V6("2001:db8::1".parse().expect("IPv6")),
+        prefix_len: 64,
+        preferred_lifetime_seconds: Some(u32::MAX),
+        valid_lifetime_seconds: Some(u32::MAX),
+    };
+    let config = ipv6_from_kernel(&[&ipv4, &ipv6]);
+    assert_eq!(config.enabled, Some(true));
+    assert_eq!(config.dhcp, None);
+    assert_eq!(config.autoconf, None);
+}
+
+#[test]
+fn route_protocol_names_match_netlink_display() {
+    let route = |protocol: &str| KernelRoute {
+        family: IpFamily::Ipv4,
+        destination: None,
+        gateway: None,
+        source: None,
+        output_ifindex: None,
+        protocol: protocol.to_owned(),
+        scope: "universe".to_owned(),
+        kind: "blackhole".to_owned(),
+        table: 254,
+        priority: None,
+        weight: None,
+        cwnd: None,
+        initcwnd: None,
+        initrwnd: None,
+        mtu: None,
+        quickack: None,
+        advmss: None,
+    };
+    let links = Vec::new();
+    assert_eq!(
+        route_from_kernel(&route("multicast_daemon"), &links)
+            .expect("mrouted route")
+            .route_type,
+        Some(RouteType::Blackhole)
+    );
+    assert_eq!(
+        route_from_kernel(&route("keepalived_daemon"), &links)
+            .expect("keepalived route")
+            .route_type,
+        Some(RouteType::Blackhole)
+    );
+    assert!(route_from_kernel(&route("mrouted"), &links).is_none());
 }
 
 #[test]

@@ -41,21 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Correct observer dump address-family and route protocol handling.
-      `ipv6_from_kernel()` classifies dynamic addresses from all
-      families, so DHCPv4 addresses can set IPv6 `autoconf`/`dhcp`.
-      `route_from_kernel()` allows `"mrouted"`/`"keepalived"` while the
-      netlink crate renders `"multicast_daemon"`/`"keepalived_daemon"`,
-      dropping those routes. Filter IPv6 dynamic facts by family, match
-      the actual protocol names, and reset the observation phase on every
-      dump exit path.
-
-- [ ] Restore only rfkill switches modified by a radio apply.
-      `RadioApplyRecord.original` records every switch and `restore()`
-      writes all of them, clobbering concurrent changes to unrelated
-      subsystems. Record and restore only targeted switches actually
-      written, and add a regression test.
-
 - [ ] Harden persistence recovery and secret sidecar permissions.
       `quarantine_file()` renames state files from `/var/lib/zyri` into
       `/run/zyri/quarantine`; cross-filesystem `EXDEV` failures abort

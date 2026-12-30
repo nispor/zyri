@@ -228,12 +228,21 @@ pub(crate) async fn read_snapshot(
     result
 }
 
+struct ObservationPhaseGuard<'a>(&'a Shared);
+
+impl Drop for ObservationPhaseGuard<'_> {
+    fn drop(&mut self) {
+        self.0.set_observation_phase(ObservationPhase::Idle);
+    }
+}
+
 async fn read_with_handle(
     shared: &Shared,
     udev_available: bool,
     handle: Handle,
 ) -> Result<NetworkState, Error> {
     let mut warnings = Vec::new();
+    let _phase_guard = ObservationPhaseGuard(shared);
     shared.set_observation_phase(ObservationPhase::Links);
     let (mut links, link_names) =
         read_links(&handle, udev_available, &mut warnings).await?;
@@ -255,7 +264,6 @@ async fn read_with_handle(
     let routes = read_routes(&handle, &link_names, &mut warnings).await?;
     shared.set_observation_phase(ObservationPhase::Rules);
     let rules = read_rules(&handle, &mut warnings).await?;
-    shared.set_observation_phase(ObservationPhase::Idle);
 
     links.truncate(MAX_LINKS);
     let state = build_network_state(&links, &addresses, &routes, &rules);
@@ -743,9 +751,10 @@ fn ipv6_from_kernel(addresses: &[&KernelAddress]) -> InterfaceIpv6 {
         };
     }
     let dynamic = addresses.iter().filter(|address| {
-        address
-            .valid_lifetime_seconds
-            .is_some_and(|value| value != u32::MAX)
+        address.family == IpFamily::Ipv6
+            && address
+                .valid_lifetime_seconds
+                .is_some_and(|value| value != u32::MAX)
     });
     let mut dhcp = false;
     let mut autoconf = false;
@@ -792,8 +801,8 @@ fn route_from_kernel(
                 | "static"
                 | "ra"
                 | "dhcp"
-                | "mrouted"
-                | "keepalived"
+                | "multicast_daemon"
+                | "keepalived_daemon"
                 | "babel"
         )
     {
