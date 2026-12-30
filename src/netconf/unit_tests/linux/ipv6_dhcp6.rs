@@ -13,7 +13,7 @@ use super::{
     OPTION_IA_ADDRESS, OPTION_IA_NA, OPTION_IA_PD, OPTION_IA_PREFIX,
     OPTION_SERVER_ID, REPLY, decode_message, encode_message, ia_address_value,
     ia_na_value, ia_pd_value, ia_prefix_value, lease_from_message,
-    mozim6_config,
+    mozim6_config, parse_proc_net_if_inet6,
 };
 
 const XID: [u8; 3] = [1, 2, 3];
@@ -269,4 +269,18 @@ fn mozim_config_waits_for_an_ipv6_link_local_address() {
     let error = mozim6_config(&config).expect_err("missing link-local");
     assert_eq!(error.code(), zyri::ErrorCode::DependencyUnavailable);
     assert_eq!(error.retryability(), zyri::Retryability::AfterDelay);
+}
+
+#[test]
+fn proc_net_if_inet6_parser_skips_tentative_and_other_links() {
+    let content = "\
+fe80000000000000000000fffe000000 32 40 20 40    wlan0
+fe80000000000000000000fffe000000 32 40 20 80    wlan1
+fe80000000000000000000fffe000000 32 40 20 80    wlan0
+";
+    assert_eq!(
+        parse_proc_net_if_inet6(content, 0x32, "wlan0"),
+        "fe80::ff:fe00:0".parse::<Ipv6Addr>().ok()
+    );
+    assert_eq!(parse_proc_net_if_inet6(content, 0x33, "wlan0"), None);
 }

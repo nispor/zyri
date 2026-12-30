@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::{
-    fs::File,
+    fs::{self, File},
     io::{self, Read},
     net::{IpAddr, Ipv6Addr, SocketAddrV6, UdpSocket},
     os::fd::AsFd,
@@ -1192,6 +1192,10 @@ impl Dhcp6Session {
                 backend: Dhcp6SessionBackend::Stateless { last_lease: None },
             });
         }
+        let mut config = config;
+        if ipv6_link_local_address(&config.link).is_none() {
+            refresh_ipv6_link_local_address(&mut config.link);
+        }
         let mozim = mozim6_config(&config)?;
         let previous = config
             .previous
@@ -1298,6 +1302,92 @@ pub fn ipv6_link_local_address(link: &Interface) -> Option<Ipv6Addr> {
             IpAddr::V6(ip) if ip.is_unicast_link_local() => Some(ip),
             _ => None,
         })
+}
+
+fn refresh_ipv6_link_local_address(link: &mut Interface) -> Option<Ipv6Addr> {
+    let address = live_ipv6_link_local_address(link)?;
+    let ipv6 =
+        link.base_mut()
+            .ipv6
+            .get_or_insert_with(|| zyri::InterfaceIpv6 {
+                enabled: Some(true),
+                ..zyri::InterfaceIpv6::default()
+            });
+    ipv6.addresses
+        .get_or_insert_with(Vec::new)
+        .push(zyri::InterfaceIpAddr {
+            ip: IpAddr::V6(address),
+            prefix_length: 64,
+            valid_life_time: None,
+            preferred_life_time: None,
+        });
+    Some(address)
+}
+
+fn live_ipv6_link_local_address(link: &Interface) -> Option<Ipv6Addr> {
+    let content = fs::read_to_string("/proc/net/if_inet6").ok()?;
+    parse_proc_net_if_inet6(&content, link.base().ifindex, link.name())
+}
+
+fn parse_proc_net_if_inet6(
+    content: &str,
+    ifindex: u32,
+    name: &str,
+) -> Option<Ipv6Addr> {
+    for line in content.lines() {
+        let mut parts = line.split_whitespace();
+        let (
+            Some(raw_address),
+            Some(raw_index),
+            Some(_),
+            Some(scope),
+            Some(flags),
+            Some(device),
+        ) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        )
+        else {
+            continue;
+        };
+        if device != name
+            || u32::from_str_radix(raw_index, 16).ok() != Some(ifindex)
+            || scope != "20"
+        {
+            continue;
+        }
+        let Ok(flags) = u32::from_str_radix(flags, 16) else {
+            continue;
+        };
+        // IFA_F_TENTATIVE and IFA_F_DADFAILED addresses are not usable yet.
+        if flags & 0x40 != 0 || flags & 0x08 != 0 {
+            continue;
+        }
+        let Some(address) = parse_proc_ipv6(raw_address) else {
+            continue;
+        };
+        if address.is_unicast_link_local() {
+            return Some(address);
+        }
+    }
+    None
+}
+
+fn parse_proc_ipv6(value: &str) -> Option<Ipv6Addr> {
+    if value.len() != 32 {
+        return None;
+    }
+    let mut octets = [0_u8; 16];
+    for (index, chunk) in value.as_bytes().as_chunks::<2>().0.iter().enumerate()
+    {
+        let value = std::str::from_utf8(chunk).ok()?;
+        octets[index] = u8::from_str_radix(value, 16).ok()?;
+    }
+    Some(Ipv6Addr::from(octets))
 }
 
 fn mozim6_config(
