@@ -32,6 +32,8 @@ pub(super) async fn watch(shared: Arc<Shared>, monitor: UdevMonitor) {
                     _ = shared.udev_monitor_wake.notified() => {}
                 }
             }
+        }
+        let Some(active_monitor) = monitor.as_mut() else {
             match open_monitor() {
                 Ok(next) => {
                     monitor = Some(next);
@@ -50,9 +52,6 @@ pub(super) async fn watch(shared: Arc<Shared>, monitor: UdevMonitor) {
                     }
                 }
             }
-            continue;
-        }
-        let Some(active_monitor) = monitor.as_mut() else {
             continue;
         };
         let event = tokio::select! {

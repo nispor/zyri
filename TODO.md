@@ -41,21 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Fix the udev monitor reopen retry hot spin.
-      In `netconf/linux/observer/udev.rs`, after the monitor is inactive
-      and reopened, `open_monitor()` failure sleeps 100 ms and then falls
-      through to `let Some(active_monitor) = monitor.as_mut() else
-      { continue; }` while active is true and `monitor` is `None`,
-      spinning at full CPU. Retry `open_monitor()` with backoff instead
-      of polling a missing monitor.
-
-- [ ] Restart the DNS server after a stopped task or failed restart.
-      `DnsServer::reconcile()` only restarts when bindings change or the
-      existing handle is finished (`is_some_and`). If a restart fails,
-      `running` becomes `None` and later reconciles never retry, while
-      `bound_addresses()` then panics. Treat `running == None` as
-      needing a restart and ensure retries can recover.
-
 - [ ] Correct observer dump address-family and route protocol handling.
       `ipv6_from_kernel()` classifies dynamic addresses from all
       families, so DHCPv4 addresses can set IPv6 `autoconf`/`dhcp`.
