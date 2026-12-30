@@ -17,7 +17,9 @@ use std::{
 };
 
 use rstest::rstest;
-use shuli_ap::{ApConfig, ApDaemon, BssConfig, RadioConfig, SecurityConfig};
+use shuli_ap::{
+    ApBssConfig, ApConfig, ApDaemon, ApRadioConfig, ApSecurityConfig,
+};
 use zyri::{ErrorCode, WifiProfile, WifiSecurity};
 use zyri_integ_tests::support::{Root, root};
 use zyri_netconf::{WifiInterfaceConfig, WifiLinkFacts, WifiService};
@@ -70,28 +72,22 @@ impl WifiTestEnv {
 
     fn start_ap(&mut self, network: &WifiProfile, require_visible: bool) {
         self.stop_ap();
-        let mut bss = BssConfig::new(&network.ssid);
+        let mut bss = ApBssConfig::new(&network.ssid);
         bss.hidden = network.hidden;
         bss.security = match network.security {
-            WifiSecurity::Open => SecurityConfig::default(),
-            WifiSecurity::Wpa2Psk => SecurityConfig::wpa2_psk(
+            WifiSecurity::Open => ApSecurityConfig::default(),
+            WifiSecurity::Wpa2Psk => ApSecurityConfig::wpa2_psk(
                 network.password.as_deref().expect("WPA2 password"),
             ),
-            WifiSecurity::Wpa3Psk => SecurityConfig::sae(
+            WifiSecurity::Wpa3Psk => ApSecurityConfig::sae(
                 network.password.as_deref().expect("WPA3 password"),
             ),
         };
-        let config = ApConfig {
-            control_socket: None,
-            radios: vec![RadioConfig {
-                phy: Some(self.ap_phy.clone()),
-                interface: Some(self.ap.clone()),
-                channel: 1,
-                hw_mode: "g".to_owned(),
-                bss: vec![bss],
-                ..Default::default()
-            }],
-        };
+        let radio = ApRadioConfig::new(1, "g")
+            .with_phy(self.ap_phy.clone())
+            .with_interface(self.ap.clone())
+            .with_bss(vec![bss]);
+        let config = ApConfig::new(vec![radio]);
         let nonce = monotonic_nonce();
         let socket = std::env::temp_dir()
             .join(format!("zyri-wifi-ap-{}-{nonce}.sock", std::process::id()));

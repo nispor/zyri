@@ -20,7 +20,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use shuli_ap::{ApConfig, ApDaemon, BssConfig, RadioConfig, SecurityConfig};
+use shuli_ap::{
+    ApBssConfig, ApConfig, ApDaemon, ApRadioConfig, ApSecurityConfig,
+};
 
 /// Kernel module providing the simulated radios.
 pub const HWSIM_MODULE: &str = "mac80211_hwsim";
@@ -249,39 +251,35 @@ impl Hostapd {
 pub fn ap_radio(
     interface: &HwsimInterface,
     channel: u32,
-    bss: Vec<BssConfig>,
-) -> RadioConfig {
-    RadioConfig {
-        phy: Some(interface.phy.clone()),
-        interface: Some(interface.name.clone()),
-        channel,
-        hw_mode: "g".to_owned(),
-        bss,
-        ..RadioConfig::default()
-    }
+    bss: Vec<ApBssConfig>,
+) -> ApRadioConfig {
+    ApRadioConfig::new(channel, "g")
+        .with_phy(interface.phy.clone())
+        .with_interface(interface.name.clone())
+        .with_bss(bss)
 }
 
 /// Builds a WPA2-PSK BSS.
-pub fn wpa2_bss(ssid: &str, password: &str) -> BssConfig {
-    let mut bss = BssConfig::new(ssid);
-    bss.security = SecurityConfig::wpa2_psk(password);
+pub fn wpa2_bss(ssid: &str, password: &str) -> ApBssConfig {
+    let mut bss = ApBssConfig::new(ssid);
+    bss.security = ApSecurityConfig::wpa2_psk(password);
     bss
 }
 
 /// Builds an open BSS.
-pub fn open_bss(ssid: &str) -> BssConfig {
-    BssConfig::new(ssid)
+pub fn open_bss(ssid: &str) -> ApBssConfig {
+    ApBssConfig::new(ssid)
 }
 
 /// Builds a WPA3-SAE BSS.
-pub fn sae_bss(ssid: &str, password: &str) -> BssConfig {
-    let mut bss = BssConfig::new(ssid);
-    bss.security = SecurityConfig::sae(password);
+pub fn sae_bss(ssid: &str, password: &str) -> ApBssConfig {
+    let mut bss = ApBssConfig::new(ssid);
+    bss.security = ApSecurityConfig::sae(password);
     bss
 }
 
 /// Builds a hidden WPA2-PSK BSS.
-pub fn hidden_wpa2_bss(ssid: &str, password: &str) -> BssConfig {
+pub fn hidden_wpa2_bss(ssid: &str, password: &str) -> ApBssConfig {
     let mut bss = wpa2_bss(ssid, password);
     bss.hidden = true;
     bss

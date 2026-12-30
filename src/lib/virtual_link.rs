@@ -650,9 +650,9 @@ fn validate_bridge_options(
                 && !(min..=max).contains(&value)
             {
                 return Err(invalid(format!(
-                        "bridge option {name} {value} is outside the \
-                         supported                      range {min}..={max}"
-                    )));
+                    "bridge option {name} {value} is outside the supported \
+                     range {min}..={max}"
+                )));
             }
         }
     }
@@ -667,19 +667,19 @@ fn validate_bridge_ports(
             && priority > 63
         {
             return Err(invalid(format!(
-                        "bridge port {:?} stp-priority {priority} must be in \
-                         the                  range 0..=63",
-                        port.name
-                    )));
+                "bridge port {:?} stp-priority {priority} must be in the \
+                 range 0..=63",
+                port.name
+            )));
         }
         if let Some(cost) = port.stp_path_cost
             && !(1..=65535).contains(&cost)
         {
             return Err(invalid(format!(
-                    "bridge port {:?} stp-path-cost {cost} must be in the \
-                     range                  1..=65535",
-                    port.name
-                )));
+                "bridge port {:?} stp-path-cost {cost} must be in the range \
+                 1..=65535",
+                port.name
+            )));
         }
         if let Some(vlan) = port.vlan.as_ref() {
             validate_bridge_vlan_config(
@@ -737,9 +737,9 @@ fn validate_bridge_vlan_config(
             for id in ids {
                 if !seen.insert(id) {
                     return Err(invalid(format!(
-                            "bridge {subject} VLAN trunk tag {tag} overlaps \
-                             with                          another trunk tag"
-                        )));
+                        "bridge {subject} VLAN trunk tag {tag} overlaps with \
+                         another trunk tag"
+                    )));
                 }
             }
         }
@@ -767,9 +767,9 @@ fn validate_bridge_group_addr(value: &str) -> Result<(), Error> {
         || !(octets[5] == 0x00 || (0x04..=0x0f).contains(&octets[5]))
     {
         return Err(invalid(format!(
-                "bridge group-addr {value:?} must be a link-local address of \
-                 the              form 01:80:C2:00:00:0X with X in 0 or 4..=f"
-            )));
+            "bridge group-addr {value:?} must be a link-local address of the \
+             form 01:80:C2:00:00:0X with X in 0 or 4..=f"
+        )));
     }
     Ok(())
 }

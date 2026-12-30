@@ -127,11 +127,10 @@ fn client_commands_and_non_root_redaction_work(test_directory: TestDirectory) {
     assert_eq!(status.secret_material.serialized(), "[redacted]");
     let observed = status.observed.expect("observed network state");
     assert!(!observed.interfaces.is_empty());
+    let health = status.observation.expect("observation health");
     assert!(
-        status
-            .observation
-            .expect("observation health")
-            .monitor_connected
+        !health.monitor_connected,
+        "idle daemon must release the rtnetlink monitor"
     );
 
     let secret_error = client

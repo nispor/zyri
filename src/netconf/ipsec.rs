@@ -870,21 +870,26 @@ fn render_swanctl_config(
 
         if let Some(psk) = ipsec.psk.as_deref() {
             secrets.push(format!(
-                    "  ike-{} {{\n    id-1 = {}\n    id-2 = {}\n    secret = \
-                     {}\n  }}\n",
-                    secrets.len(),
-                    config_value(
-                        &local_identity(ipsec)
-                            .or_else(|| ipsec.local.clone())
-                            .unwrap_or_else(|| "%any".to_owned())
-                    ),
-                    config_value(
-                        remote_identity(ipsec)
-                            .as_deref()
-                            .unwrap_or(ipsec.remote.as_str())
-                    ),
-                    config_value(psk)
-                ));
+                concat!(
+                    "  ike-{} {{\n",
+                    "    id-1 = {}\n",
+                    "    id-2 = {}\n",
+                    "    secret = {}\n",
+                    "  }}\n",
+                ),
+                secrets.len(),
+                config_value(
+                    &local_identity(ipsec)
+                        .or_else(|| ipsec.local.clone())
+                        .unwrap_or_else(|| "%any".to_owned())
+                ),
+                config_value(
+                    remote_identity(ipsec)
+                        .as_deref()
+                        .unwrap_or(ipsec.remote.as_str())
+                ),
+                config_value(psk)
+            ));
         }
     }
     output.push_str("}\n");

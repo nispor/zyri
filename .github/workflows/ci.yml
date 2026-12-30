@@ -10,7 +10,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: make lint
+      - run: |
+          rustup override set nightly
+          rustup update nightly
+          rustup component add rustfmt clippy
+          make lint
 
   deny:
     name: Rust security check
@@ -54,4 +58,16 @@ jobs:
     needs: [lint, deny, msrv, unit-test, license]
     steps:
       - uses: actions/checkout@v4
+      - name: Install integration test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            dnsmasq-base hostapd iw strongswan-charon strongswan-swanctl
+          sudo systemctl disable --now strongswan-starter.service || true
+          sudo apparmor_parser -R /etc/apparmor.d/usr.lib.ipsec.charon || true
+          sudo apparmor_parser -R /etc/apparmor.d/usr.sbin.swanctl || true
+          if ! sudo modprobe mac80211_hwsim; then
+            sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe mac80211_hwsim
+          fi
       - run: make integ-test

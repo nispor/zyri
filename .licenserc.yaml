@@ -13,4 +13,5 @@ header:
     - 'LICENSE'
     - '.gitignore'
     - '.licenserc.yaml'
+    - 'docs/logo.svg'
   comment: on-failure

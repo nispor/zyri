@@ -84,14 +84,11 @@ fn live_mac_identified_wifi_reconnects_after_daemon_restart(
             let original = hwsim.client().name.clone();
             let mac = hwsim.client().permanent_mac.clone();
             rename_interface(&original, "zyri-mac0");
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
-                    hwsim.ap(0),
-                    1,
-                    vec![wpa2_bss(MAC_RESTART_SSID, PSK)],
-                )],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+                hwsim.ap(0),
+                1,
+                vec![wpa2_bss(MAC_RESTART_SSID, PSK)],
+            )]));
             wait_for_scan_ready("zyri-mac0", MAC_RESTART_SSID);
 
             let directory = test_directory.path();
@@ -149,21 +146,18 @@ fn live_boot_renames_mac_wifi_phy_and_connects_preferred_hidden_ssid(
             // Simulate systemd-udevd predictable naming at boot before zyri
             // restores the configured `kernel-iface-name: wlan0`.
             rename_interface(&client, "wlp194s0");
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![
-                    ap_radio(
-                        hwsim.ap(0),
-                        1,
-                        vec![wpa2_bss("SweatHome5G", "0nly4wifi")],
-                    ),
-                    ap_radio(
-                        hwsim.ap(1),
-                        6,
-                        vec![hidden_sae_bss("Gris-WIFI6", "0nly4wifi!")],
-                    ),
-                ],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![
+                ap_radio(
+                    hwsim.ap(0),
+                    1,
+                    vec![wpa2_bss("SweatHome5G", "0nly4wifi")],
+                ),
+                ap_radio(
+                    hwsim.ap(1),
+                    6,
+                    vec![hidden_sae_bss("Gris-WIFI6", "0nly4wifi!")],
+                ),
+            ]));
             wait_for_scan_ready("wlp194s0", "SweatHome5G");
 
             let directory = test_directory.path();
@@ -237,14 +231,11 @@ fn live_boot_discovers_wifi_phy_appearing_after_daemon_start(
                 .expect("rename PHY inside netns");
             assert!(status.success(), "failed to rename PHY inside netns");
 
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
-                    hwsim.ap(0),
-                    6,
-                    vec![hidden_sae_bss("Gris-WIFI6", "0nly4wifi!")],
-                )],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+                hwsim.ap(0),
+                6,
+                vec![hidden_sae_bss("Gris-WIFI6", "0nly4wifi!")],
+            )]));
 
             let directory = test_directory.path();
             let socket = directory.join("control.sock");
@@ -337,13 +328,12 @@ fn live_static_ipv4_connects_and_unrelated_apply_keeps_link(
         || {
             let hwsim = Hwsim::start(2);
             let client = hwsim.client().name.clone();
-            let ap_config = || ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
+            let ap_config = || {
+                ApConfig::new(vec![ap_radio(
                     hwsim.ap(0),
                     1,
                     vec![wpa2_bss(SSID, PSK)],
-                )],
+                )])
             };
             let ap = ApHandle::start(ap_config());
             wait_for_scan_ready(&client, SSID);
@@ -412,10 +402,11 @@ fn live_wifi_cfg_down_and_absent_disconnects(
     root.run("live_wifi_cfg_down_and_absent_disconnects", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)])],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, SSID);
 
         let directory = test_directory.path();
@@ -465,10 +456,11 @@ fn live_wifi_cfg_routes_by_profile_name(
     root.run("live_wifi_cfg_routes_by_profile_name", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)])],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(SSID, PSK)],
+        )]));
         add_ipv4_address(&hwsim.ap(0).name, "192.0.2.1/24");
         wait_for_scan_ready(&client, SSID);
 
@@ -510,13 +502,10 @@ fn live_wifi_connect_switches_connected_profile_with_route(
         || {
             let hwsim = Hwsim::start(3);
             let client = hwsim.client().name.clone();
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![
-                    ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)]),
-                    ap_radio(hwsim.ap(1), 6, vec![wpa2_bss(SWITCH_SSID, PSK)]),
-                ],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![
+                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)]),
+                ap_radio(hwsim.ap(1), 6, vec![wpa2_bss(SWITCH_SSID, PSK)]),
+            ]));
             add_ipv4_address(&hwsim.ap(0).name, "192.0.2.1/24");
             wait_for_scan_ready(&client, SSID);
             wait_for_scan_ready(&client, SWITCH_SSID);
@@ -579,9 +568,7 @@ fn live_hidden_wifi_phy_nipart_yaml_connects_with_static_ipv4(
             let hwsim = Hwsim::start(2);
             let client = hwsim.client().name.clone();
             assert_eq!(client, "wlan0", "hwsim client interface");
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
+            let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
                     hwsim.ap(0),
                     1,
                     vec![hidden_wpa2_bss(
@@ -589,8 +576,7 @@ fn live_hidden_wifi_phy_nipart_yaml_connects_with_static_ipv4(
                         // PBKDF2-HMAC-SHA1("passwd", "Test-WIFI")
                         "389801b363a548362c570ccaf4c1575ac1d9e8f7ea51fbb87c8d785c8d4a4580",
                     )],
-                )],
-            });
+                )]));
 
             let directory = test_directory.path();
             let socket = directory.join("control.sock");
@@ -664,14 +650,11 @@ fn live_hidden_wifi_phy_dhcpv4(root: Root, test_directory: TestDirectory) {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
         let ap = hwsim.ap(0).name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
-            )],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
+        )]));
         add_ipv4_address(&ap, "192.0.2.1/24");
         let mut dnsmasq = Dnsmasq::start(&[
             ("--interface", &ap),
@@ -706,14 +689,11 @@ fn live_wifi_scan_hides_hidden_ssid(root: Root, test_directory: TestDirectory) {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
         let ap = hwsim.ap(0).name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
-            )],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
+        )]));
         add_ipv4_address(&ap, "192.0.2.1/24");
 
         let directory = test_directory.path();
@@ -790,14 +770,11 @@ fn live_hidden_wifi_connects_when_ap_starts_later(
             })
         });
 
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
-            )],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
+        )]));
         wait_for_wifi(&session, HIDDEN_SSID);
         wait_for_address(&client, STATIC_ADDRESS);
 
@@ -813,10 +790,11 @@ fn live_open_wifi_phy_static_ipv4(root: Root, test_directory: TestDirectory) {
     root.run("live_open_wifi_phy_static_ipv4", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![open_bss(OPEN_SSID)],
+        )]));
         wait_for_scan_ready(&client, OPEN_SSID);
 
         let directory = test_directory.path();
@@ -845,10 +823,11 @@ fn live_open_wifi_phy_dhcpv4(root: Root, test_directory: TestDirectory) {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
         let ap = hwsim.ap(0).name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![open_bss(OPEN_SSID)],
+        )]));
         add_ipv4_address(&ap, "192.0.2.1/24");
         wait_for_scan_ready(&client, OPEN_SSID);
         let mut dnsmasq = Dnsmasq::start(&[
@@ -883,14 +862,11 @@ fn live_wpa3_wifi_phy_static_ipv4(root: Root, test_directory: TestDirectory) {
     root.run("live_wpa3_wifi_phy_static_ipv4", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![sae_bss(WPA3_SSID, PSK)],
-            )],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![sae_bss(WPA3_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, WPA3_SSID);
 
         let directory = test_directory.path();
@@ -919,14 +895,11 @@ fn live_wpa3_wifi_phy_dhcpv4(root: Root, test_directory: TestDirectory) {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
         let ap = hwsim.ap(0).name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![sae_bss(WPA3_SSID, PSK)],
-            )],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![sae_bss(WPA3_SSID, PSK)],
+        )]));
         add_ipv4_address(&ap, "192.0.2.1/24");
         wait_for_scan_ready(&client, WPA3_SSID);
         let mut dnsmasq = Dnsmasq::start(&[
@@ -961,14 +934,11 @@ fn live_wifi_connect_hidden_ssid(root: Root, test_directory: TestDirectory) {
     root.run("live_wifi_connect_hidden_ssid", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
-            )],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![hidden_wpa2_bss(HIDDEN_SSID, HIDDEN_PSK)],
+        )]));
 
         let directory = test_directory.path();
         let socket = directory.join("control.sock");
@@ -1003,10 +973,11 @@ fn live_wifi_cli_dumps_cached_scan_results(
     root.run("live_wifi_cli_dumps_cached_scan_results", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)])],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, SSID);
 
         let directory = test_directory.path();
@@ -1063,14 +1034,11 @@ fn live_wifi_cfg_for_other_phy_not_loaded_when_phy_appears(
             let namespace = TestNamespace::create("zyri-wifi-other-phy");
             move_phy_to_netns(&client_phy, namespace.name());
 
-            let ap_handle = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
-                    hwsim.ap(0),
-                    1,
-                    vec![wpa2_bss(LATE_SSID, PSK)],
-                )],
-            });
+            let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+                hwsim.ap(0),
+                1,
+                vec![wpa2_bss(LATE_SSID, PSK)],
+            )]));
 
             let directory = test_directory.path();
             let socket = directory.join("control.sock");
@@ -1108,14 +1076,11 @@ fn live_wifi_connect_supports_a_long_ssid(
     root.run("live_wifi_connect_supports_a_long_ssid", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![wpa2_bss(LONG_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(LONG_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, LONG_SSID);
 
         let directory = test_directory.path();
@@ -1189,14 +1154,11 @@ fn live_unbound_wifi_cfg_skips_ignored_phy(
         let ignored = hwsim.client().name.clone();
         let usable = hwsim.interfaces[1].name.clone();
         let ignored_mac = hwsim.client().permanent_mac.to_ascii_uppercase();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(1),
-                1,
-                vec![wpa2_bss(UNBOUND_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(1),
+            1,
+            vec![wpa2_bss(UNBOUND_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&usable, UNBOUND_SSID);
 
         let directory = test_directory.path();
@@ -1258,13 +1220,12 @@ fn live_ignoring_connected_phy_disconnects_it(
         let ignored = hwsim.interfaces[1].name.clone();
         let ignored_mac =
             hwsim.interfaces[1].permanent_mac.to_ascii_uppercase();
-        let ap_config = || ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
+        let ap_config = || {
+            ApConfig::new(vec![ap_radio(
                 hwsim.ap(1),
                 1,
                 vec![wpa2_bss(IGNORE_CONNECTED_SSID, PSK)],
-            )],
+            )])
         };
         let ap = ApHandle::start(ap_config());
         wait_for_scan_ready(&kept, IGNORE_CONNECTED_SSID);
@@ -1345,14 +1306,11 @@ fn live_new_phy_insert_keeps_connection(
             "the extra PHY is still visible in the main namespace"
         );
 
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(1),
-                1,
-                vec![wpa2_bss(HOTPLUG_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(1),
+            1,
+            vec![wpa2_bss(HOTPLUG_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, HOTPLUG_SSID);
 
         let directory = test_directory.path();
@@ -1410,10 +1368,11 @@ fn live_scan_reports_wpa2_akm_and_cipher_suites(
     root.run("live_scan_reports_wpa2_akm_and_cipher_suites", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)])],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, SSID);
 
         let directory = test_directory.path();
@@ -1460,21 +1419,10 @@ fn live_failed_wifi_connect_restores_previous_saved_network(
         || {
             let hwsim = Hwsim::start(3);
             let client = hwsim.client().name.clone();
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![
-                    ap_radio(
-                        hwsim.ap(0),
-                        1,
-                        vec![wpa2_bss(ROLLBACK_SSID, PSK)],
-                    ),
-                    ap_radio(
-                        hwsim.ap(1),
-                        6,
-                        vec![wpa2_bss(REJECTED_SSID, PSK)],
-                    ),
-                ],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![
+                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(ROLLBACK_SSID, PSK)]),
+                ap_radio(hwsim.ap(1), 6, vec![wpa2_bss(REJECTED_SSID, PSK)]),
+            ]));
             wait_for_scan_ready(&client, ROLLBACK_SSID);
             wait_for_scan_ready(&client, REJECTED_SSID);
 
@@ -1547,14 +1495,11 @@ fn live_up_wifi_cfg_starts_dhcp_on_bound_phy(
         ));
 
         let ap_name = hwsim.ap(0).name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![wpa2_bss(UP_DHCP_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(UP_DHCP_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, UP_DHCP_SSID);
         add_ipv4_address(&ap_name, "203.0.113.1/24");
         let mut dnsmasq = Dnsmasq::start(&[
@@ -1611,13 +1556,12 @@ fn live_wifi_disconnect_purges_ip_after_grace_and_restores_on_reconnect(
         || {
             let hwsim = Hwsim::start(2);
             let client = hwsim.client().name.clone();
-            let ap_config = || ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
+            let ap_config = || {
+                ApConfig::new(vec![ap_radio(
                     hwsim.ap(0),
                     1,
                     vec![wpa2_bss(SSID, PSK)],
-                )],
+                )])
             };
             let mut ap = ApHandle::start(ap_config());
             wait_for_scan_ready(&client, SSID);
@@ -1670,13 +1614,10 @@ fn live_dhcpv4_ssid_switch_purges_previous_lease(
         let client = hwsim.client().name.clone();
         let ap_a = hwsim.ap(0).name.clone();
         let ap_b = hwsim.ap(1).name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(DHCP_A_SSID, PSK)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(DHCP_B_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(DHCP_A_SSID, PSK)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(DHCP_B_SSID)]),
+        ]));
         wait_for_scan_ready(&client, DHCP_A_SSID);
         wait_for_scan_ready(&client, DHCP_B_SSID);
         add_ipv4_address(&ap_a, "192.0.2.1/24");
@@ -1739,13 +1680,10 @@ fn live_wifi_cfg_profile_switch_purges_previous_dhcp(
         let client = hwsim.client().name.clone();
         let ap_a = hwsim.ap(0).name.clone();
         let ap_b = hwsim.ap(1).name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(DHCP_A_SSID, PSK)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(DHCP_B_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(DHCP_A_SSID, PSK)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(DHCP_B_SSID)]),
+        ]));
         wait_for_scan_ready(&client, DHCP_A_SSID);
         wait_for_scan_ready(&client, DHCP_B_SSID);
         add_ipv4_address(&ap_a, "192.0.2.1/24");
@@ -1961,14 +1899,11 @@ fn live_unrelated_up_does_not_restart_wifi_dhcp(
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
         let ap = hwsim.ap(0).name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
                 hwsim.ap(0),
                 1,
                 vec![wpa2_bss(SSID, PSK)],
-            )],
-        });
+            )]));
         add_ipv4_address(&ap, "192.0.2.1/24");
         wait_for_scan_ready(&client, SSID);
         let mut dnsmasq = Dnsmasq::start(&[
@@ -2059,14 +1994,11 @@ fn live_daemon_connects_when_ap_starts_later(
             })
         });
 
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![wpa2_bss(LATE_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(LATE_SSID, PSK)],
+        )]));
         wait_for_wifi(&session, LATE_SSID);
         wait_for_address(&client, STATIC_ADDRESS);
 
@@ -2085,10 +2017,11 @@ fn live_daemon_restart_reconnects_saved_wifi(
     root.run("live_daemon_restart_reconnects_saved_wifi", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)])],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, SSID);
 
         let directory = test_directory.path();
@@ -2134,14 +2067,11 @@ fn live_manual_wifi_cfg_stays_disconnected_after_daemon_restart(
         || {
             let hwsim = Hwsim::start(2);
             let client = hwsim.client().name.clone();
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
-                    hwsim.ap(0),
-                    1,
-                    vec![wpa2_bss(SSID, PSK)],
-                )],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+                hwsim.ap(0),
+                1,
+                vec![wpa2_bss(SSID, PSK)],
+            )]));
             wait_for_scan_ready(&client, SSID);
 
             let directory = test_directory.path();
@@ -2203,14 +2133,11 @@ fn live_wifi_cfg_static_ip_is_not_persisted_as_materialized_phy(
         || {
             let hwsim = Hwsim::start(2);
             let client = hwsim.client().name.clone();
-            let ap = ApHandle::start(ApConfig {
-                control_socket: None,
-                radios: vec![ap_radio(
-                    hwsim.ap(0),
-                    1,
-                    vec![wpa2_bss(SWEAT_SSID, SWEAT_PSK)],
-                )],
-            });
+            let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+                hwsim.ap(0),
+                1,
+                vec![wpa2_bss(SWEAT_SSID, SWEAT_PSK)],
+            )]));
             wait_for_scan_ready(&client, SWEAT_SSID);
 
             let directory = test_directory.path();
@@ -2268,10 +2195,11 @@ fn live_boot_restores_wifi_cfg_static_ipv4(
     root.run("live_boot_restores_wifi_cfg_static_ipv4", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![open_bss(OPEN_SSID)],
+        )]));
         wait_for_scan_ready(&client, OPEN_SSID);
 
         let directory = test_directory.path();
@@ -2360,10 +2288,7 @@ fn live_boot_restores_wifi_cfg_static_ipv4_and_route(
             })
         });
         add_ipv4_address(&ap, "172.17.2.1/24");
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])]));
 
         wait_for_wifi(&session, OPEN_SSID);
         wait_for_address(&client, BOOT_STATIC_ADDRESS);
@@ -2407,10 +2332,11 @@ fn live_boot_restores_wifi_cfg_dhcpv4(
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
         let ap = hwsim.ap(0).name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![open_bss(OPEN_SSID)],
+        )]));
         add_ipv4_address(&ap, "192.0.2.1/24");
         wait_for_scan_ready(&client, OPEN_SSID);
         let mut dnsmasq = Dnsmasq::start(&[
@@ -2462,10 +2388,11 @@ fn live_open_wifi_cfg_reconnects_after_daemon_restart(
     root.run("live_open_wifi_cfg_reconnects_after_daemon_restart", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap_handle = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![open_bss(OPEN_SSID)])],
-        });
+        let ap_handle = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![open_bss(OPEN_SSID)],
+        )]));
         wait_for_scan_ready(&client, OPEN_SSID);
 
         let directory = test_directory.path();
@@ -2506,13 +2433,10 @@ fn live_priority_selection_switches_ssid(
     root.run("live_priority_selection_switches_ssid", || {
         let hwsim = Hwsim::start(3);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
+        ]));
         wait_for_scan_ready(&client, PRIORITY_SSID);
         wait_for_scan_ready(&client, FALLBACK_SSID);
 
@@ -2572,13 +2496,10 @@ fn live_up_and_down_wifi_cfg_profile(
     root.run("live_up_and_down_wifi_cfg_profile", || {
         let hwsim = Hwsim::start(3);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
+        ]));
         wait_for_scan_ready(&client, PRIORITY_SSID);
         wait_for_scan_ready(&client, FALLBACK_SSID);
 
@@ -2644,13 +2565,10 @@ fn live_up_switches_from_the_connected_saved_profile(
     root.run("live_up_switches_from_the_connected_saved_profile", || {
         let hwsim = Hwsim::start(3);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
+        ]));
         wait_for_scan_ready(&client, PRIORITY_SSID);
         wait_for_scan_ready(&client, FALLBACK_SSID);
 
@@ -2702,14 +2620,11 @@ fn live_down_does_not_wait_for_another_ssid(
     root.run("live_down_does_not_wait_for_another_ssid", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![wpa2_bss(PRIORITY_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(PRIORITY_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, PRIORITY_SSID);
 
         let directory = test_directory.path();
@@ -2761,13 +2676,10 @@ fn live_up_of_connected_profile_keeps_link(
     root.run("live_up_of_connected_profile_keeps_link", || {
         let hwsim = Hwsim::start(3);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(PRIORITY_SSID, PSK)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(FALLBACK_SSID)]),
+        ]));
         wait_for_scan_ready(&client, PRIORITY_SSID);
         wait_for_scan_ready(&client, FALLBACK_SSID);
 
@@ -2826,14 +2738,11 @@ fn live_up_of_unavailable_ssid_fails_fast(
     root.run("live_up_of_unavailable_ssid_fails_fast", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(
-                hwsim.ap(0),
-                1,
-                vec![wpa2_bss(PRIORITY_SSID, PSK)],
-            )],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(PRIORITY_SSID, PSK)],
+        )]));
         wait_for_scan_ready(&client, PRIORITY_SSID);
 
         let directory = test_directory.path();
@@ -2890,13 +2799,10 @@ fn live_bssid_pin_connects_to_selected_ap(
         let client = hwsim.client().name.clone();
         let first_mac = hwsim.ap(0).permanent_mac.to_ascii_uppercase();
         let second_mac = hwsim.ap(1).permanent_mac.to_ascii_uppercase();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![
-                ap_radio(hwsim.ap(0), 1, vec![open_bss(PIN_SSID)]),
-                ap_radio(hwsim.ap(1), 6, vec![open_bss(PIN_SSID)]),
-            ],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![
+            ap_radio(hwsim.ap(0), 1, vec![open_bss(PIN_SSID)]),
+            ap_radio(hwsim.ap(1), 6, vec![open_bss(PIN_SSID)]),
+        ]));
         wait_for_scan_ready(&client, PIN_SSID);
 
         let directory = test_directory.path();
@@ -2921,7 +2827,7 @@ fn live_bssid_pin_connects_to_selected_ap(
     });
 }
 
-fn hidden_sae_bss(ssid: &str, password: &str) -> shuli_ap::BssConfig {
+fn hidden_sae_bss(ssid: &str, password: &str) -> shuli_ap::ApBssConfig {
     let mut bss = sae_bss(ssid, password);
     bss.hidden = true;
     bss

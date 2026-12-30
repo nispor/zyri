@@ -25,10 +25,6 @@ fn macsec_apply_rotate_status_and_remove(
     test_directory: TestDirectory,
 ) {
     netns.run("macsec_apply_rotate_status_and_remove", || {
-        // `shuli-wired` resolves interfaces through sysfs. A fresh sysfs mount
-        // is required for the new network namespace to expose its devices.
-        sh_ok("mount --make-rprivate /");
-        sh_ok("mount -t sysfs sysfs /sys");
         let _veth = VethPair::setup("m14da", "m14db");
 
         let directory = test_directory.path();
@@ -85,8 +81,6 @@ fn macsec_properties_apply_update_and_remove(
     test_directory: TestDirectory,
 ) {
     netns.run("macsec_properties_apply_update_and_remove", || {
-        sh_ok("mount --make-rprivate /");
-        sh_ok("mount -t sysfs sysfs /sys");
         let _veth_first = VethPair::setup("m14da", "m14db");
         let _veth_second = VethPair::setup("m14ea", "m14eb");
 

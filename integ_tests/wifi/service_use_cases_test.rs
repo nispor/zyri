@@ -31,10 +31,11 @@ fn live_service_connects_when_phy_appears_later(root: Root) {
     root.run("live_service_connects_when_phy_appears_later", || {
         let hwsim = Hwsim::start(2);
         let client = hwsim.client().name.clone();
-        let ap = ApHandle::start(ApConfig {
-            control_socket: None,
-            radios: vec![ap_radio(hwsim.ap(0), 1, vec![wpa2_bss(SSID, PSK)])],
-        });
+        let ap = ApHandle::start(ApConfig::new(vec![ap_radio(
+            hwsim.ap(0),
+            1,
+            vec![wpa2_bss(SSID, PSK)],
+        )]));
         wait_for(
             &format!("{SSID} to be visible from {client}"),
             Duration::from_secs(30),

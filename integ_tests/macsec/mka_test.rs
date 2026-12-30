@@ -17,10 +17,6 @@ const CKN: &[u8] = b"zyri-m14";
 #[rstest]
 fn macsec_mka_workers_secure_data_and_recover(netns: NetworkNamespace) {
     netns.run("macsec_mka_workers_secure_data_and_recover", || {
-        // `shuli-wired` resolves interfaces through sysfs. A fresh sysfs mount
-        // is required for the new network namespace to expose its devices.
-        sh_ok("mount --make-rprivate /");
-        sh_ok("mount -t sysfs sysfs /sys");
         let _veth = VethPair::setup("m14a", "m14b");
         let first = config("m14mac0", "m14a", FIRST_CAK, 0x10, true, 32);
         let second = config("m14mac1", "m14b", FIRST_CAK, 0xff, false, 32);
