@@ -414,7 +414,7 @@ fn wait_for_scan_ssid(interface: &str, ssid: &str) {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let output = Command::new("iw")
-            .args(["dev", interface, "scan"])
+            .args(["dev", interface, "scan", "freq", "2412", "2437"])
             .output()
             .expect("run iw scan");
         if output.status.success()

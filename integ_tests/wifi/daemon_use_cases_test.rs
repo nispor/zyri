@@ -711,7 +711,7 @@ fn live_wifi_scan_hides_hidden_ssid(root: Root, test_directory: TestDirectory) {
             Duration::from_secs(30),
             || {
                 ProcessCommand::new("iw")
-                    .args(["dev", &client, "scan"])
+                    .args(["dev", &client, "scan", "freq", "2412", "2437"])
                     .output()
                     .is_ok_and(|output| output.status.success())
             },
@@ -3482,7 +3482,7 @@ fn wait_for_scan_ready(client: &str, ssid: &str) {
         Duration::from_secs(30),
         || {
             std::process::Command::new("iw")
-                .args(["dev", client, "scan"])
+                .args(["dev", client, "scan", "freq", "2412", "2437"])
                 .output()
                 .is_ok_and(|output| {
                     output.status.success()

@@ -41,7 +41,7 @@ fn live_service_connects_when_phy_appears_later(root: Root) {
             Duration::from_secs(30),
             || {
                 std::process::Command::new("iw")
-                    .args(["dev", &client, "scan"])
+                    .args(["dev", &client, "scan", "freq", "2412", "2437"])
                     .output()
                     .is_ok_and(|output| {
                         output.status.success()
