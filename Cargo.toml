@@ -48,5 +48,5 @@ wl-nl80211 = "1.0.0-rc2"
 # zyri sub-crates
 zyri = { version = "0.1.0", path = "src/lib" }
 zyri-derive = { version = "0.1.0", path = "src/derive" }
-zyri-ipc = { version = "0.1.0", path = "src/ipc" }
+zyri-ipc = { version = "0.1.0", path = "src/ipc", default-features = false }
 zyri-netconf = { version = "0.1.0", path = "src/netconf" }
