@@ -6,7 +6,6 @@
 //! `sudo cargo test --test wifi_wpa2 -- --ignored`.
 
 use std::{
-    collections::BTreeSet,
     fs,
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixStream,
@@ -24,6 +23,11 @@ use zyri::{ErrorCode, WifiProfile, WifiSecurity};
 use zyri_integ_tests::support::{Root, root};
 use zyri_netconf::{WifiInterfaceConfig, WifiLinkFacts, WifiService};
 
+#[path = "common.rs"]
+mod common;
+
+use common::Hwsim;
+
 const PROFILE: &str = "wlan";
 const CLIENT_WAIT: Duration = Duration::from_secs(60);
 
@@ -32,41 +36,21 @@ struct WifiTestEnv {
     ap: String,
     ap_phy: String,
     ap_daemon: Option<ApTestDaemon>,
-    loaded_module: bool,
+    _hwsim: Hwsim,
 }
 
 impl WifiTestEnv {
     fn start() -> Self {
-        assert_root();
-        let before = wifi_interfaces();
-        let loaded_module = if before.len() < 2 {
-            let status = Command::new("modprobe")
-                .args(["mac80211_hwsim", "radios=2"])
-                .status()
-                .expect("run modprobe");
-            assert!(status.success(), "modprobe mac80211_hwsim failed");
-            true
-        } else {
-            false
-        };
-        let interfaces = wait_for_interfaces(2);
-        let mut interfaces = interfaces.into_iter();
-        let client = interfaces.next().expect("client interface");
-        let ap = interfaces.next().expect("AP interface");
-        for interface in [&client, &ap] {
-            let status = Command::new("ip")
-                .args(["link", "set", interface, "up"])
-                .status()
-                .expect("bring hwsim interface up");
-            assert!(status.success(), "failed to bring {interface} up");
-        }
-        let ap_phy = phy_name(&ap).expect("AP PHY name");
+        let hwsim = Hwsim::start(2);
+        let client = hwsim.client().name.clone();
+        let ap = hwsim.ap(0).name.clone();
+        let ap_phy = hwsim.ap(0).phy.clone();
         Self {
             client,
             ap,
             ap_phy,
             ap_daemon: None,
-            loaded_module,
+            _hwsim: hwsim,
         }
     }
 
@@ -155,11 +139,6 @@ impl WifiTestEnv {
 impl Drop for WifiTestEnv {
     fn drop(&mut self) {
         self.stop_ap();
-        if self.loaded_module {
-            let _ = Command::new("modprobe")
-                .args(["-r", "mac80211_hwsim"])
-                .status();
-        }
     }
 }
 
@@ -239,15 +218,6 @@ fn control_request(path: &Path, request: &str) -> std::io::Result<String> {
     } else {
         Err(std::io::Error::other(response.trim().to_owned()))
     }
-}
-
-fn phy_name(interface: &str) -> Option<String> {
-    fs::read_link(format!("/sys/class/net/{interface}/phy80211"))
-        .ok()
-        .and_then(|path| {
-            path.file_name()
-                .map(|name| name.to_string_lossy().into_owned())
-        })
 }
 
 #[rstest]
@@ -460,40 +430,6 @@ fn wait_for_scan_ssid(interface: &str, ssid: &str) {
         );
         thread::sleep(Duration::from_millis(250));
     }
-}
-
-fn wait_for_interfaces(count: usize) -> BTreeSet<String> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let interfaces = wifi_interfaces();
-        if interfaces.len() >= count {
-            return interfaces;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for {count} hwsim interfaces"
-        );
-        thread::sleep(Duration::from_millis(100));
-    }
-}
-
-fn wifi_interfaces() -> BTreeSet<String> {
-    fs::read_dir("/sys/class/net")
-        .expect("read /sys/class/net")
-        .flatten()
-        .filter_map(|entry| {
-            let path = entry.path();
-            path.join("phy80211")
-                .exists()
-                .then(|| entry.file_name().to_string_lossy().into_owned())
-        })
-        .collect()
-}
-
-fn assert_root() {
-    let output = Command::new("id").arg("-u").output().expect("run id -u");
-    let uid = String::from_utf8_lossy(&output.stdout);
-    assert_eq!(uid.trim(), "0", "live Wi-Fi tests require root");
 }
 
 fn monotonic_nonce() -> u128 {

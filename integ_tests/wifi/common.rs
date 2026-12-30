@@ -15,7 +15,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
-    process::Command as ProcessCommand,
+    process::{Command as ProcessCommand, Stdio},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -26,6 +26,8 @@ use shuli_ap::{
 
 /// Kernel module providing the simulated radios.
 pub const HWSIM_MODULE: &str = "mac80211_hwsim";
+/// Fixed number of simulated radios kept loaded for the integration suite.
+const HWSIM_RADIOS: usize = 3;
 /// Upper bound for association, DHCP and reconnect waits.
 pub const WAIT: Duration = Duration::from_secs(120);
 
@@ -43,20 +45,15 @@ pub struct Hwsim {
 }
 
 impl Hwsim {
-    /// Reloads the kernel module with exactly `radios` simulated radios.
+    /// Returns a clean view of `radios` simulated interfaces.
+    ///
+    /// The kernel module is loaded once and shared by all integration test
+    /// cases. Reloading it per test leaves asynchronous mac80211 cleanup
+    /// behind and makes management-frame registration fail spuriously.
     pub fn start(radios: usize) -> Self {
         assert_root();
-        let _ = ProcessCommand::new("modprobe")
-            .args(["-r", HWSIM_MODULE])
-            .status();
-        wait_for("hwsim module removal", Duration::from_secs(10), || {
-            hwsim_interfaces().is_empty()
-        });
-        let status = ProcessCommand::new("modprobe")
-            .args([HWSIM_MODULE, &format!("radios={radios}")])
-            .status()
-            .expect("run modprobe mac80211_hwsim");
-        assert!(status.success(), "modprobe {HWSIM_MODULE} failed");
+        ensure_hwsim_loaded(radios);
+        reset_hwsim_interfaces();
         let interfaces = wait_for_hwsim(radios);
         Self { interfaces }
     }
@@ -74,10 +71,80 @@ impl Hwsim {
 
 impl Drop for Hwsim {
     fn drop(&mut self) {
+        reset_hwsim_interfaces();
+    }
+}
+
+fn ensure_hwsim_loaded(radios: usize) {
+    let wanted = radios.max(HWSIM_RADIOS);
+    let loaded = Path::new("/sys/module").join(HWSIM_MODULE).exists();
+    if loaded {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while hwsim_interfaces().len() < wanted && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        if hwsim_interfaces().len() >= wanted {
+            return;
+        }
         let _ = ProcessCommand::new("modprobe")
             .args(["-r", HWSIM_MODULE])
             .status();
+        wait_for("hwsim module removal", Duration::from_secs(10), || {
+            !Path::new("/sys/module").join(HWSIM_MODULE).exists()
+        });
     }
+    let status = ProcessCommand::new("modprobe")
+        .args([HWSIM_MODULE, &format!("radios={wanted}")])
+        .status()
+        .expect("run modprobe mac80211_hwsim");
+    assert!(status.success(), "modprobe {HWSIM_MODULE} failed");
+}
+
+/// Restores the shared simulated radios to the state of a fresh module load.
+fn reset_hwsim_interfaces() {
+    run_quiet("rfkill", &["unblock", "wifi"]);
+    run_quiet("ip", &["link", "del", "zyri-wifi-dum0"]);
+
+    // Move every interface to a temporary name first so restoring wlanN
+    // names cannot collide with an interface that still holds that name.
+    let interfaces = hwsim_interfaces();
+    for (index, interface) in interfaces.iter().enumerate() {
+        let wanted = format!("wlan{index}");
+        if interface.name != wanted {
+            let temporary = format!("zyri-hwsim-tmp{index}");
+            run_quiet("ip", &["link", "set", &interface.name, "down"]);
+            run_quiet(
+                "ip",
+                &["link", "set", &interface.name, "name", &temporary],
+            );
+        }
+    }
+
+    let interfaces = hwsim_interfaces();
+    for (index, interface) in interfaces.iter().enumerate() {
+        let wanted = format!("wlan{index}");
+        if interface.name != wanted {
+            run_quiet("ip", &["link", "set", &interface.name, "down"]);
+            run_quiet("ip", &["link", "set", &interface.name, "name", &wanted]);
+        }
+        run_quiet("ip", &["link", "set", &wanted, "down"]);
+        run_quiet("iw", &["dev", &wanted, "set", "type", "managed"]);
+        run_quiet("ip", &["addr", "flush", "dev", &wanted]);
+        run_quiet("ip", &["-6", "addr", "flush", "dev", &wanted]);
+        run_quiet("ip", &["route", "flush", "dev", &wanted]);
+        run_quiet("ip", &["-6", "route", "flush", "dev", &wanted]);
+        run_quiet("iw", &["phy", &interface.phy, "set", "txpower", "auto"]);
+        run_quiet("ip", &["link", "set", &wanted, "up"]);
+    }
+}
+
+fn run_quiet(program: &str, arguments: &[&str]) {
+    let _ = ProcessCommand::new(program)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// A running `shuli-ap` access point daemon.
