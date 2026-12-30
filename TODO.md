@@ -41,16 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Isolate and clean up the benchmark and soak harnesses.
-      `benchmark.py`/`soak.py` use a temporary state directory but leave
-      `--config-dir` at `/etc/zyri`, so root runs can load or overwrite
-      host configuration, and they use `/etc/resolv.conf`. `soak.py`
-      builds only `zyri-daemon` but runs `zyri`; both capture daemon
-      stderr in an unread pipe; cleanup lacks a kill fallback. Add a
-      `--resolver-path` daemon option, pass temporary config/resolver
-      paths, build both binaries, drain or redirect stderr, and kill the
-      daemon on shutdown timeout.
-
 - [ ] Fix the udev monitor reopen retry hot spin.
       In `netconf/linux/observer/udev.rs`, after the monitor is inactive
       and reopened, `open_monitor()` failure sleeps 100 ms and then falls

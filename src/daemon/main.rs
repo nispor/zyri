@@ -39,6 +39,7 @@ async fn run() -> Result<(), zyri::Error> {
     let mut config_directory = nix::unistd::geteuid()
         .is_root()
         .then(|| PathBuf::from(zyrid::DEFAULT_CONFIG_DIRECTORY));
+    let mut resolver_path = defaults.resolver_path.clone();
     let mut restore_policy = defaults.restore_policy;
     let mut args = std::env::args_os().skip(1);
     while let Some(argument) = args.next() {
@@ -50,9 +51,9 @@ async fn run() -> Result<(), zyri::Error> {
             Some("--help") | Some("-h") => {
                 println!(
                     "Usage: zyrid [--socket PATH] [--state-dir PATH] \
-                     [--config-dir PATH] [--restore-policy \
-                     degraded|fail-closed]\n\nRun the Zyri control daemon in \
-                     the foreground."
+                     [--config-dir PATH] [--resolver-path PATH] \
+                     [--restore-policy degraded|fail-closed]\n\nRun the Zyri \
+                     control daemon in the foreground."
                 );
                 return Ok(());
             }
@@ -77,6 +78,14 @@ async fn run() -> Result<(), zyri::Error> {
                     ));
                 };
                 config_directory = Some(PathBuf::from(path));
+            }
+            Some("--resolver-path") => {
+                let Some(path) = args.next() else {
+                    return Err(invalid_argument(
+                        "--resolver-path requires a path",
+                    ));
+                };
+                resolver_path = PathBuf::from(path);
             }
             Some("--restore-policy") => {
                 let Some(value) = args.next() else {
@@ -108,6 +117,7 @@ async fn run() -> Result<(), zyri::Error> {
             socket_path: socket_path.clone(),
             state_directory,
             config_directory,
+            resolver_path,
             restore_policy,
             ..DaemonConfig::default()
         },

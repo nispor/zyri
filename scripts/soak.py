@@ -15,8 +15,11 @@ from benchmark import (  # noqa: E402
     CARGO,
     ROOT,
     daemon_apply_prefix,
+    daemon_command,
     proc_metrics,
     run,
+    stop_daemon,
+    target_directory,
     wait_ready,
 )
 
@@ -30,9 +33,19 @@ def main():
     if args.duration <= 0 or args.interval <= 0:
         raise SystemExit("duration and interval must be positive")
 
-    run(CARGO, "build", "--release", "--quiet", "--package", "zyri-daemon")
-    daemon_binary = ROOT / "target" / "release" / "zyrid"
-    cli_binary = ROOT / "target" / "release" / "zyri"
+    run(
+        CARGO,
+        "build",
+        "--release",
+        "--quiet",
+        "--package",
+        "zyri-daemon",
+        "--package",
+        "zyri-cli",
+    )
+    target = target_directory() / "release"
+    daemon_binary = target / "zyrid"
+    cli_binary = target / "zyri"
     wrapper = daemon_apply_prefix() if args.apply else None
     if args.apply and wrapper is None:
         raise SystemExit("--apply requires the soak daemon to run as root")
@@ -40,20 +53,13 @@ def main():
     with tempfile.TemporaryDirectory(prefix="zyri-soak-") as temporary:
         temporary = Path(temporary)
         socket = temporary / "control.sock"
-        state = temporary / "state"
         config = temporary / "empty.yml"
         config.write_text("version: 1\ninterfaces: []\n")
         daemon = subprocess.Popen(
-            [
-                str(daemon_binary),
-                "--socket",
-                str(socket),
-                "--state-dir",
-                str(state),
-            ],
+            daemon_command(daemon_binary, temporary),
             cwd=ROOT,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
         )
         try:
@@ -88,7 +94,7 @@ def main():
                             "apply",
                             "--file",
                             str(config),
-                            ],
+                        ],
                         cwd=ROOT,
                         check=True,
                         stdout=subprocess.DEVNULL,
@@ -113,9 +119,7 @@ def main():
                 )
             )
         finally:
-            if daemon.poll() is None:
-                daemon.terminate()
-                daemon.wait(timeout=5)
+            stop_daemon(daemon)
 
 
 if __name__ == "__main__":

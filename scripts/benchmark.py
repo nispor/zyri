@@ -58,6 +58,44 @@ def daemon_apply_prefix():
     return [] if os.geteuid() == 0 else None
 
 
+def target_directory():
+    configured = os.environ.get("CARGO_TARGET_DIR")
+    if configured:
+        path = Path(configured)
+        return path if path.is_absolute() else ROOT / path
+    output = subprocess.check_output(
+        [CARGO, "metadata", "--format-version", "1", "--no-deps"],
+        cwd=ROOT,
+        text=True,
+    )
+    return Path(json.loads(output)["target_directory"])
+
+
+def daemon_command(daemon_binary, temporary):
+    return [
+        str(daemon_binary),
+        "--socket",
+        str(temporary / "control.sock"),
+        "--state-dir",
+        str(temporary / "state"),
+        "--config-dir",
+        str(temporary / "config"),
+        "--resolver-path",
+        str(temporary / "resolv.conf"),
+    ]
+
+
+def stop_daemon(daemon):
+    if daemon.poll() is not None:
+        return
+    daemon.terminate()
+    try:
+        daemon.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        daemon.kill()
+        daemon.wait(timeout=5)
+
+
 def main():
     run(
         CARGO,
@@ -69,24 +107,17 @@ def main():
         "--package",
         "zyri-cli",
     )
-    target = ROOT / "target" / "release"
+    target = target_directory() / "release"
     daemon_binary = target / "zyrid"
     cli_binary = target / "zyri"
     with tempfile.TemporaryDirectory(prefix="zyri-benchmark-") as temporary:
         temporary = Path(temporary)
         socket = temporary / "control.sock"
-        state = temporary / "state"
         daemon = subprocess.Popen(
-            [
-                str(daemon_binary),
-                "--socket",
-                str(socket),
-                "--state-dir",
-                str(state),
-            ],
+            daemon_command(daemon_binary, temporary),
             cwd=ROOT,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
             text=True,
         )
         try:
@@ -136,8 +167,7 @@ def main():
                 apply_sample = (time.monotonic() - apply_started) * 1000
 
             stopped = time.monotonic()
-            daemon.terminate()
-            daemon.wait(timeout=5)
+            stop_daemon(daemon)
             shutdown_ms = (time.monotonic() - stopped) * 1000
             result = {
                 "cold_start_ms": round(cold_start_ms, 2),
@@ -162,9 +192,7 @@ def main():
             }
             print(json.dumps(result, indent=2, sort_keys=True))
         finally:
-            if daemon.poll() is None:
-                daemon.kill()
-                daemon.wait(timeout=5)
+            stop_daemon(daemon)
 
 
 if __name__ == "__main__":
