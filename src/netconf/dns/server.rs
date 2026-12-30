@@ -138,7 +138,7 @@ impl DnsServer {
         let task_stopped = self
             .running
             .as_ref()
-            .is_some_and(|running| running.handle.is_finished());
+            .is_none_or(|running| running.handle.is_finished());
         if bindings != self.bindings || task_stopped {
             let udp_bind =
                 self.options.udp_bind.unwrap_or(self.desired.udp_bind);

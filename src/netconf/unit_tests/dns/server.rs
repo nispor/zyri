@@ -611,6 +611,27 @@ fn status_exposes_route_paths_and_interface_failures() {
 }
 
 #[test]
+fn reconcile_retries_after_a_stopped_server_fails_to_restart() {
+    let upstream = TestUpstream::start(answer_handler(300));
+    let mut server = start_server(
+        &desired("default", vec![group("default", &[], upstream.address)], 64),
+        Arc::new(FakeEnvironment::new()),
+    );
+    let (udp, tcp) = server.bound_addresses();
+    server.running = None;
+    let blocker = UdpSocket::bind(udp).expect("block server UDP port");
+    server.reconcile(None);
+    assert!(server.running.is_none());
+    assert!(!server.status().enabled);
+    drop(blocker);
+    server.reconcile(None);
+    assert!(server.running.is_some());
+    assert!(server.status().enabled);
+    assert_eq!(server.bound_addresses(), (udp, tcp));
+    drop(server);
+}
+
+#[test]
 fn shutdown_releases_listeners() {
     let upstream = TestUpstream::start(answer_handler(300));
     let server = start_server(
