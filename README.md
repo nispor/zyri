@@ -68,11 +68,11 @@ make integ-test
 
 ## Documentation
 
-- [Zyri book](https://nispor.github.io/zyri/) ([source](docs/index.md))
-- [Architecture](docs/architecture.md)
-- [Quick user guide](docs/quick-guide.md)
-- [Feature reference](docs/features/index.md)
-- [Operations](docs/operations.md)
+- [Zyri documentation](https://nispor.github.io/zyri/) ([source](docs/index.md))
+- [Architecture](https://nispor.github.io/zyri/architecture.html)
+- [Quick user guide](https://nispor.github.io/zyri/quick-guide.html)
+- [Feature reference](https://nispor.github.io/zyri/features/index.html)
+- [Operations](https://nispor.github.io/zyri/operations.html)
 
 Build the HTML book with `make docs`, or preview it with `make doc-serv`.
 
