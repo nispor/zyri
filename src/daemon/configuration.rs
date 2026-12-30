@@ -5543,6 +5543,9 @@ impl ConfigurationService {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             for profile in desired.profiles() {
+                if !profile.up() {
+                    continue;
+                }
                 let Some(config) = profile.ipv6_config() else {
                     continue;
                 };
@@ -5552,6 +5555,9 @@ impl ConfigurationService {
                 let Ok(link) = resolve_profile(profile, snapshot) else {
                     continue;
                 };
+                if link.interface.base().state != InterfaceState::Up {
+                    continue;
+                }
                 let Ok(identity) =
                     dhcp6_session_identity(profile, link.interface)
                 else {
@@ -5753,12 +5759,18 @@ impl ConfigurationService {
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let mut candidates = Vec::new();
             for profile in desired.profiles() {
+                if !profile.up() {
+                    continue;
+                }
                 let Some(config) = profile.dhcp4() else {
                     continue;
                 };
                 let Ok(link) = resolve_profile(profile, snapshot) else {
                     continue;
                 };
+                if link.interface.base().state != InterfaceState::Up {
+                    continue;
+                }
                 let Ok(identity) =
                     dhcp4_session_identity(profile, link.interface)
                 else {

@@ -28,10 +28,13 @@ fn wait_up() -> WaitEntry {
 }
 
 #[test]
-fn link_up_uses_carrier_and_udev_readiness() {
+fn link_up_uses_admin_state_carrier_and_udev_readiness() {
     let mut interface =
         live_interface(4, "eth0", InterfaceKind::Ethernet, true);
     assert!(link_is_up(&interface));
+    interface.base_mut().state = zyri::InterfaceState::Down;
+    assert!(!link_is_up(&interface));
+    interface.base_mut().state = zyri::InterfaceState::Up;
     interface.base_mut().udev_ready = Some(false);
     assert!(!link_is_up(&interface));
     interface.base_mut().udev_ready = Some(true);

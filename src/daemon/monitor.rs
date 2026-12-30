@@ -376,7 +376,7 @@ pub(crate) fn link_is_up(interface: &Interface) -> bool {
     if interface.iface_type() == InterfaceType::WifiPhy {
         true
     } else if interface.iface_type().is_physical() {
-        interface.base().carrier
+        interface.base().state == InterfaceState::Up && interface.base().carrier
     } else {
         interface.base().state == InterfaceState::Up
     }

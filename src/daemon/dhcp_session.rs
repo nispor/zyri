@@ -9,6 +9,33 @@ use crate::session::{
     SessionGenerationTracker, SessionIdentity, SessionSelection,
 };
 
+/// Returns a link selector that survives kernel interface renames.
+///
+/// DHCP link-down waits track the physical/device identity rather than the
+/// current interface name. A boot-time rename (for example `eth0` to a
+/// profile-requested name) must not be mistaken for link disappearance.
+pub(crate) fn link_down_selector(link: &Interface) -> LinkSelector {
+    let base = link.base();
+    if let Some(mac) = base
+        .permanent_mac_address
+        .as_deref()
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            base.mac_address
+                .as_deref()
+                .filter(|value| !value.is_empty())
+        })
+    {
+        return LinkSelector::PermanentMac(mac.to_owned());
+    }
+    if let Some(path) =
+        base.sysfs_path.as_deref().filter(|value| !value.is_empty())
+    {
+        return LinkSelector::SysfsPath(path.to_owned());
+    }
+    LinkSelector::Name(link.name().to_owned())
+}
+
 /// Stable identity for one DHCPv4 session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dhcp4SessionIdentity {

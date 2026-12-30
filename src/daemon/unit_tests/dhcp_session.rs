@@ -7,7 +7,7 @@ use zyri::{
 
 use super::{
     Dhcp4GenerationTracker, Dhcp4SessionIdentity, dhcp4_network_key,
-    dhcp4_profile_generation, dhcp4_session_identity,
+    dhcp4_profile_generation, dhcp4_session_identity, link_down_selector,
 };
 use crate::test_support::{interface, live_interface};
 
@@ -122,5 +122,43 @@ fn wired_key_survives_incarnation_and_profile_generation_tracks_config() {
     assert_ne!(
         dhcp4_profile_generation(&profile()),
         dhcp4_profile_generation(&changed)
+    );
+}
+
+#[test]
+fn link_down_selector_tracks_identity_across_rename() {
+    let mut interface =
+        live_interface(7, "eth0", InterfaceKind::Ethernet, true);
+    interface.base_mut().mac_address = Some("02:00:00:00:00:07".to_owned());
+    interface.base_mut().permanent_mac_address =
+        Some("02:00:00:00:00:07".to_owned());
+    let selector = link_down_selector(&interface);
+    assert_eq!(
+        selector,
+        LinkSelector::PermanentMac("02:00:00:00:00:07".to_owned())
+    );
+
+    let mut renamed = interface.clone();
+    renamed.base_mut().name = "usbc".to_owned();
+    assert!(selector.matches(&renamed));
+    assert!(!LinkSelector::Name("eth0".to_owned()).matches(&renamed));
+}
+
+#[test]
+fn link_down_selector_falls_back_to_sysfs_then_name() {
+    let mut interface = live_interface(7, "veth0", InterfaceKind::Veth, true);
+    interface.base_mut().permanent_mac_address = None;
+    interface.base_mut().mac_address = None;
+    interface.base_mut().sysfs_path =
+        Some("/sys/devices/virtual/net/veth0".to_owned());
+    assert_eq!(
+        link_down_selector(&interface),
+        LinkSelector::SysfsPath("/sys/devices/virtual/net/veth0".to_owned())
+    );
+
+    interface.base_mut().sysfs_path = None;
+    assert_eq!(
+        link_down_selector(&interface),
+        LinkSelector::Name("veth0".to_owned())
     );
 }

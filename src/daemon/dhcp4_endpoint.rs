@@ -16,11 +16,12 @@ use tokio::{
     sync::mpsc,
     task::{JoinHandle, JoinSet},
 };
-use zyri::{DhcpLease4, LinkId, LinkSelector};
+use zyri::{DhcpLease4, LinkId};
 use zyri_ipc::{Dhcp4SessionState, Dhcp4SessionStatus, Dhcp4Status};
 use zyri_netconf::{Dhcp4Session, Dhcp4SessionConfig};
 
 use crate::{
+    dhcp_session::link_down_selector,
     event::{EventReceiver, EventSender},
     switch::{
         Dhcp4Event, Dhcp4SessionSpec, Endpoint, EventClass, EventPayload,
@@ -34,6 +35,7 @@ const DHCP4_TIMEOUT_SEC: u32 = 20;
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SessionKey {
     link: LinkId,
+    link_name: String,
     network_key: String,
     profile_generation: u64,
     route_metric: u32,
@@ -43,10 +45,19 @@ impl SessionKey {
     fn new(spec: &Dhcp4SessionSpec) -> Self {
         Self {
             link: spec.link.link_id(),
+            link_name: spec.link.name().to_owned(),
             network_key: spec.network_key.clone(),
             profile_generation: spec.profile_generation,
             route_metric: spec.route_metric,
         }
+    }
+
+    fn only_link_name_changed(&self, other: &Self) -> bool {
+        self.link == other.link
+            && self.network_key == other.network_key
+            && self.profile_generation == other.profile_generation
+            && self.route_metric == other.route_metric
+            && self.link_name != other.link_name
     }
 }
 
@@ -54,6 +65,7 @@ impl SessionKey {
 enum CancelReason {
     Stop,
     Release,
+    Replace,
 }
 
 #[derive(Debug)]
@@ -145,12 +157,21 @@ impl Dhcp4Endpoint {
             .sessions
             .iter()
             .filter_map(|(profile, session)| match desired.get(profile) {
-                Some(spec) if SessionKey::new(spec) == session.key => None,
-                _ => Some(profile.clone()),
+                Some(spec) => {
+                    let next_key = SessionKey::new(spec);
+                    if next_key == session.key {
+                        None
+                    } else if session.key.only_link_name_changed(&next_key) {
+                        Some((profile.clone(), CancelReason::Replace))
+                    } else {
+                        Some((profile.clone(), CancelReason::Stop))
+                    }
+                }
+                None => Some((profile.clone(), CancelReason::Stop)),
             })
             .collect::<Vec<_>>();
-        for profile in stale {
-            self.stop(&profile, CancelReason::Stop);
+        for (profile, reason) in stale {
+            self.stop(&profile, reason);
         }
 
         for (profile, spec) in desired {
@@ -166,7 +187,7 @@ impl Dhcp4Endpoint {
         self.to_switch.wait_link_down(
             wait_task,
             spec.generation,
-            LinkSelector::Name(spec.link.name().to_owned()),
+            link_down_selector(&spec.link),
             LINK_DOWN_HOLD,
         );
         let generation = spec.generation;
@@ -325,8 +346,10 @@ async fn run_session(
                             error,
                         },
                     );
-                    if sleep_or_cancel(&mut cancel, retry_delay(attempts(&snapshot))).await.is_some() {
-                        finish_session(&to_switch, generation, &profile, link, CancelReason::Stop, &snapshot, previous.as_ref()).await;
+                    if let Some(reason) =
+                        sleep_or_cancel(&mut cancel, retry_delay(attempts(&snapshot))).await
+                    {
+                        finish_session(&to_switch, generation, &profile, link, reason, &snapshot, previous.as_ref()).await;
                         return;
                     }
                     continue;
@@ -406,13 +429,13 @@ async fn run_session(
             }
         }
         let delay = retry_delay(attempts(&snapshot));
-        if sleep_or_cancel(&mut cancel, delay).await.is_some() {
+        if let Some(reason) = sleep_or_cancel(&mut cancel, delay).await {
             finish_session(
                 &to_switch,
                 generation,
                 &profile,
                 link,
-                CancelReason::Stop,
+                reason,
                 &snapshot,
                 previous.as_ref(),
             )
@@ -455,6 +478,9 @@ async fn finish_session(
     snapshot: &Arc<Mutex<SessionSnapshot>>,
     previous: Option<&DhcpLease4>,
 ) {
+    if reason == CancelReason::Replace {
+        return;
+    }
     let lease = snapshot
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -513,3 +539,7 @@ pub(crate) fn start_dhcp4_endpoint(
         })
         .expect("spawn DHCPv4 endpoint")
 }
+
+#[cfg(test)]
+#[path = "unit_tests/dhcp4_endpoint.rs"]
+mod tests;
