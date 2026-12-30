@@ -559,12 +559,16 @@ fn interface_matches(desired: &Interface, candidate: &Interface) -> bool {
                 || candidate.base().kernel_iface_name == name
                 || candidate.profile_id() == desired.profile_id()
         }
-        Ok(LinkSelector::PermanentMac(mac)) => candidate
-            .base()
-            .permanent_mac_address
-            .as_deref()
-            .or(candidate.base().mac_address.as_deref())
-            .is_some_and(|candidate| mac_equal(candidate, &mac)),
+        Ok(LinkSelector::PermanentMac(mac)) => {
+            let base = candidate.base();
+            base.permanent_mac_address
+                .as_deref()
+                .is_some_and(|candidate| mac_equal(candidate, &mac))
+                || base
+                    .mac_address
+                    .as_deref()
+                    .is_some_and(|candidate| mac_equal(candidate, &mac))
+        }
         Ok(LinkSelector::SysfsPath(_) | LinkSelector::AlternativeName(_))
         | Err(_) => candidate.profile_id() == desired.profile_id(),
     }

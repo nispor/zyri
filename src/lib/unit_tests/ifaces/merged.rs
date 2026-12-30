@@ -104,6 +104,33 @@ fn ipv4_forwarding_merges_partially_and_ignores_disabled_enable() {
 }
 
 #[test]
+fn mac_identified_desired_matches_current_mac_when_permanent_differs() {
+    let desired: NetworkState = serde_json::from_value(serde_json::json!({
+        "version": 1,
+        "interfaces": [{
+            "name": "uplink",
+            "type": "ethernet",
+            "identifier": "mac-address",
+            "mac-address": "02:00:00:00:00:AA",
+            "state": "up"
+        }]
+    }))
+    .expect("desired MAC-identified state");
+    let mut current = live_interface(7, "eth9", InterfaceKind::Ethernet, true);
+    current.base_mut().mac_address = Some("02:00:00:00:00:aa".to_owned());
+    current.base_mut().permanent_mac_address =
+        Some("02:00:00:00:00:bb".to_owned());
+    let observed = running_state(vec![current]);
+    let merged =
+        MergedNetworkState::new(desired, observed, None).expect("merged");
+    let entry = merged.ifaces.get("uplink").expect("desired profile");
+    assert!(
+        entry.current.is_some(),
+        "current link must match by current MAC"
+    );
+}
+
+#[test]
 fn unchanged_state_has_no_for_apply_view() {
     let desired = desired();
     let merged =

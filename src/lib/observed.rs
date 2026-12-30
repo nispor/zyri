@@ -150,13 +150,14 @@ impl LinkSelector {
         let base = interface.base();
         match self {
             Self::PermanentMac(expected) => {
-                let actual = base
-                    .permanent_mac_address
+                let expected = normalize_mac(expected);
+                base.permanent_mac_address
                     .as_deref()
-                    .or(base.mac_address.as_deref());
-                actual.is_some_and(|actual| {
-                    normalize_mac(actual) == normalize_mac(expected)
-                })
+                    .is_some_and(|actual| normalize_mac(actual) == expected)
+                    || base
+                        .mac_address
+                        .as_deref()
+                        .is_some_and(|actual| normalize_mac(actual) == expected)
             }
             Self::SysfsPath(expected) => {
                 base.sysfs_path.as_deref().is_some_and(|actual| {

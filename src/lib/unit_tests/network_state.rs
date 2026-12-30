@@ -36,6 +36,23 @@ fn wifi_state(password: &str) -> NetworkState {
 }
 
 #[test]
+fn mac_selector_matches_current_mac_when_permanent_differs() {
+    let interface = Interface::WifiPhy(WifiPhyInterface {
+        base: BaseInterface {
+            name: "wlan0".to_owned(),
+            mac_address: Some("02:00:00:00:00:aa".to_owned()),
+            permanent_mac_address: Some("02:00:00:00:00:bb".to_owned()),
+            ..BaseInterface::default()
+        },
+        wifi: None,
+    });
+    assert!(
+        crate::LinkSelector::PermanentMac("02:00:00:00:00:AA".to_owned())
+            .matches(&interface)
+    );
+}
+
+#[test]
 fn wifi_password_is_hidden_from_formatting_and_public_yaml() {
     let secret = "correct horse battery staple";
     let state = wifi_state(secret);

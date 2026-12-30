@@ -39,8 +39,6 @@
       timers, and drive boot retry deadlines from the same timer, so
       deadline wakes do not sleep an OS thread.
 
-## Code Review Findings
-
 ## Needs Maintainer Feedback
 
 - DHCP lease/session event ordering: `LeaseChanged`/`LeaseExpired`
