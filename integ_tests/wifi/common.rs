@@ -69,12 +69,6 @@ impl Hwsim {
     }
 }
 
-impl Drop for Hwsim {
-    fn drop(&mut self) {
-        reset_hwsim_interfaces();
-    }
-}
-
 fn ensure_hwsim_loaded(radios: usize) {
     let wanted = radios.max(HWSIM_RADIOS);
     let loaded = Path::new("/sys/module").join(HWSIM_MODULE).exists();
@@ -134,7 +128,26 @@ fn reset_hwsim_interfaces() {
         run_quiet("ip", &["route", "flush", "dev", &wanted]);
         run_quiet("ip", &["-6", "route", "flush", "dev", &wanted]);
         run_quiet("iw", &["phy", &interface.phy, "set", "txpower", "auto"]);
+        if Path::new("/run/NetworkManager").exists() {
+            run_quiet("nmcli", &["device", "set", &wanted, "managed", "no"]);
+        }
+        for (key, value) in [
+            ("disable_ipv6", "0"),
+            ("accept_ra", "1"),
+            ("autoconf", "1"),
+            ("addr_gen_mode", "0"),
+        ] {
+            let path = format!("/proc/sys/net/ipv6/conf/{wanted}/{key}");
+            let _ = fs::write(path, format!("{value}\n"));
+        }
         run_quiet("ip", &["link", "set", &wanted, "up"]);
+        if index == 0 {
+            // Clear stale BSS entries from the previous test case.
+            run_quiet(
+                "iw",
+                &["dev", &wanted, "scan", "flush", "freq", "2412", "2437"],
+            );
+        }
     }
 }
 
@@ -297,10 +310,17 @@ impl Drop for Hostapd {
             .ok()
             .and_then(|pid| pid.trim().parse::<i32>().ok())
         {
-            let _ = nix::sys::signal::kill(
-                nix::unistd::Pid::from_raw(pid),
-                nix::sys::signal::Signal::SIGTERM,
-            );
+            let pid = nix::unistd::Pid::from_raw(pid);
+            let _ =
+                nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGTERM);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while Instant::now() < deadline
+                && nix::sys::signal::kill(pid, None).is_ok()
+            {
+                thread::sleep(Duration::from_millis(20));
+            }
+            let _ =
+                nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL);
         }
         let _ = fs::remove_file(&self.conf_path);
         let _ = fs::remove_file(&self.pid_path);
@@ -468,7 +488,7 @@ pub fn wait_for_scan_ssid(interface: &str, ssid: &str) {
         Duration::from_secs(30),
         || {
             ProcessCommand::new("iw")
-                .args(["dev", interface, "scan"])
+                .args(["dev", interface, "scan", "freq", "2412", "2437"])
                 .output()
                 .is_ok_and(|output| {
                     output.status.success()
