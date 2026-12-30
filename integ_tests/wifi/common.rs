@@ -118,11 +118,12 @@ fn reset_hwsim_interfaces() {
                 ));
             }
         }
-        run_ip_batch(&commands);
+        run_ip_batch(&commands, None);
     }
 
     let interfaces = hwsim_interfaces();
     let mut commands = vec!["link del zyri-wifi-dum0".to_owned()];
+    let mut ipv6_commands = Vec::new();
     for (index, interface) in interfaces.iter().enumerate() {
         let wanted = format!("wlan{index}");
         if interface.name != wanted {
@@ -131,11 +132,12 @@ fn reset_hwsim_interfaces() {
         }
         commands.push(format!("link set {wanted} down"));
         commands.push(format!("addr flush dev {wanted}"));
-        commands.push(format!("-6 addr flush dev {wanted}"));
         commands.push(format!("route flush dev {wanted}"));
-        commands.push(format!("-6 route flush dev {wanted}"));
+        ipv6_commands.push(format!("addr flush dev {wanted}"));
+        ipv6_commands.push(format!("route flush dev {wanted}"));
     }
-    run_ip_batch(&commands);
+    run_ip_batch(&commands, None);
+    run_ip_batch(&ipv6_commands, Some("-6"));
 
     for (index, interface) in interfaces.iter().enumerate() {
         let wanted = format!("wlan{index}");
@@ -160,7 +162,7 @@ fn reset_hwsim_interfaces() {
         .enumerate()
         .map(|(index, _)| format!("link set wlan{index} up"))
         .collect::<Vec<_>>();
-    run_ip_batch(&up_commands);
+    run_ip_batch(&up_commands, None);
 
     if !interfaces.is_empty() {
         // Clear stale BSS entries from the previous test case.
@@ -171,8 +173,15 @@ fn reset_hwsim_interfaces() {
     }
 }
 
-fn run_ip_batch(commands: &[String]) {
-    let Ok(mut child) = ProcessCommand::new("ip")
+fn run_ip_batch(commands: &[String], family: Option<&str>) {
+    if commands.is_empty() {
+        return;
+    }
+    let mut ip = ProcessCommand::new("ip");
+    if let Some(family) = family {
+        ip.arg(family);
+    }
+    let Ok(mut child) = ip
         .args(["-force", "-batch", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
