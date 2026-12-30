@@ -3,7 +3,12 @@ title = "Zyri Document"
 authors = ["Gris Ge"]
 description = "Zyri network management documentation"
 language = "en"
-src = "./"
+src = "."
 
 [rust]
 edition = "2024"
+
+[output.html]
+site-url = "/zyri/"
+git-repository-url = "https://github.com/nispor/zyri"
+edit-url-template = "https://github.com/nispor/zyri/edit/main/docs/{path}"

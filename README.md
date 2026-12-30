@@ -68,7 +68,7 @@ make integ-test
 
 ## Documentation
 
-- [Zyri book](docs/index.md)
+- [Zyri book](https://nispor.github.io/zyri/) ([source](docs/index.md))
 - [Architecture](docs/architecture.md)
 - [Quick user guide](docs/quick-guide.md)
 - [Feature reference](docs/features/index.md)
