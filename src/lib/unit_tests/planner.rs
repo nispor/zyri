@@ -762,6 +762,48 @@ fn route_rules_are_global_and_not_carrier_gated() {
 }
 
 #[test]
+fn route_rules_sharing_priority_with_distinct_selectors_do_not_conflict() {
+    let mut desired = desired();
+    desired.set_configured_rules(vec![StaticRule {
+        family: IpFamily::Ipv4,
+        priority: Some(100),
+        table: 100,
+        source: None,
+        destination: None,
+        iifname: Some("eth0".to_owned()),
+        oifname: None,
+        fwmark: Some(7),
+        fwmask: None,
+        action: None,
+        suppress_prefix_length: None,
+    }]);
+    let mut observed = snapshot(true);
+    observed.route_rules = Some(crate::RouteRules {
+        running: Some(vec![crate::RouteRuleEntry {
+            state: None,
+            family: Some(crate::AddressFamily::Ipv4),
+            source: None,
+            destination: None,
+            priority: Some(100),
+            table_id: Some(100),
+            fwmark: None,
+            fwmask: None,
+            action: None,
+            iif: Some("eth0".to_owned()),
+            suppress_prefix_length: None,
+        }]),
+        config: None,
+    });
+    let plan =
+        plan_apply(&desired, None, &observed).expect("sibling rule plan");
+    assert!(plan.resources.iter().any(|resource| {
+        resource.operations.iter().any(|operation| {
+            matches!(operation.operation, NetworkOperation::AddRule(_))
+        })
+    }));
+}
+
+#[test]
 fn inverse_plan_removes_new_resources_in_reverse_order() {
     let plan = plan_apply(&desired(), None, &snapshot(true)).expect("plan");
     let inverse = plan.inverse();

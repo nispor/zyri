@@ -3337,37 +3337,6 @@ fn plan_rule_changes(
             .iter()
             .any(|item| managed.matches(item))
         {
-            if running_rules(observed).iter().any(|item| {
-                item.family == Some(network_family(managed.family))
-                    && item.priority == managed.priority.map(i64::from)
-                    && match managed.action {
-                        Some(action) => item.action == Some(action),
-                        None => {
-                            item.action.is_none()
-                                && item.table_id == Some(managed.table)
-                        }
-                    }
-            }) {
-                let target = match managed.action {
-                    Some(action) => format!("action {action:?}"),
-                    None => format!("table {}", managed.table),
-                };
-                return Err(Error::new(
-                    ErrorCode::Conflict,
-                    format!(
-                        "static rule conflicts with a pre-existing rule at \
-                         priority {:?} for {target}",
-                        managed.priority
-                    ),
-                    Retryability::AfterExternalChange,
-                )
-                .with_context(
-                    ErrorContext::default()
-                        .with_operation("plan_rule")
-                        .with_profile("global")
-                        .with_resource_id(format!("family {:?}", rule.family)),
-                ));
-            }
             group.operations.push(PlannedOperation::new(
                 NetworkOperation::AddRule(managed.clone()),
                 NetworkOperation::RemoveRule(managed.clone()),

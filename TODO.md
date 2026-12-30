@@ -41,12 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Match either permanent or current MAC for MAC-identified profiles.
-      `LinkSelector::matches()` and `interface_matches()` use
-      `permanent_mac_address.or(mac_address)`, so a changed current MAC
-      never matches when a different permanent MAC exists. Check both
-      normalized MACs and add unit coverage.
-
 ## Needs Maintainer Feedback
 
 - DHCP lease/session event ordering: `LeaseChanged`/`LeaseExpired`
