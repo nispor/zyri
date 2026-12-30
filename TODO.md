@@ -41,20 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Harden persistence recovery and secret sidecar permissions.
-      `quarantine_file()` renames state files from `/var/lib/zyri` into
-      `/run/zyri/quarantine`; cross-filesystem `EXDEV` failures abort
-      degraded lease loading. Fall back to copy+fsync+unlink on `EXDEV`.
-      Applied secrets load with `validate_public_file()`, which accepts
-      world-readable modes; validate the sidecar with private
-      permissions (`mode & 0o077 == 0`) and add tests.
-
-- [ ] Fix DAD failure address selection.
-      `find_dad_failed()` returns an address that IS present in the
-      observation, while `wait_dad()` fails because an address is missing
-      (DADFAILED/tentative addresses are omitted from dumps). Select the
-      missing address instead and add regression coverage.
-
 - [ ] Limit route-rule conflict detection to matching selectors.
       `plan_rules()` treats any pre-existing rule with the same family,
       priority, and action/table as a conflict, rejecting valid sibling

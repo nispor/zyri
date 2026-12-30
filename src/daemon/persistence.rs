@@ -408,7 +408,19 @@ impl PersistenceStore {
             match result {
                 Ok(transaction) => pending.push(transaction),
                 Err(error) => {
-                    let _ = quarantine_file(&self.runtime_directory, &path)?;
+                    if let Err(quarantine_error) =
+                        quarantine_file(&self.runtime_directory, &path)
+                    {
+                        if self.policy == RestorePolicy::FailClosed {
+                            return Err(quarantine_error);
+                        }
+                        log::warn!(
+                            target: "zyrid",
+                            "failed to quarantine invalid pending \
+                             transaction {}: {quarantine_error}",
+                            path.display()
+                        );
+                    }
                     if self.policy == RestorePolicy::FailClosed {
                         return Err(error);
                     }
@@ -466,7 +478,19 @@ impl PersistenceStore {
         match result {
             Ok(leases) => Ok(leases),
             Err(error) => {
-                let _ = quarantine_file(&self.runtime_directory, &path)?;
+                if let Err(quarantine_error) =
+                    quarantine_file(&self.runtime_directory, &path)
+                {
+                    if self.policy == RestorePolicy::FailClosed {
+                        return Err(quarantine_error);
+                    }
+                    log::warn!(
+                        target: "zyrid",
+                        "failed to quarantine corrupt DHCPv4 lease \
+                         snapshot {}: {quarantine_error}",
+                        path.display()
+                    );
+                }
                 if self.policy == RestorePolicy::FailClosed {
                     return Err(error);
                 }
@@ -514,7 +538,19 @@ impl PersistenceStore {
         match result {
             Ok(leases) => Ok(leases),
             Err(error) => {
-                let _ = quarantine_file(&self.runtime_directory, &path)?;
+                if let Err(quarantine_error) =
+                    quarantine_file(&self.runtime_directory, &path)
+                {
+                    if self.policy == RestorePolicy::FailClosed {
+                        return Err(quarantine_error);
+                    }
+                    log::warn!(
+                        target: "zyrid",
+                        "failed to quarantine corrupt DHCPv6 lease \
+                         snapshot {}: {quarantine_error}",
+                        path.display()
+                    );
+                }
                 if self.policy == RestorePolicy::FailClosed {
                     return Err(error);
                 }
@@ -1114,7 +1150,7 @@ fn read_applied_pair(
     let secrets_path = directory.join(secrets_name);
     match fs::symlink_metadata(&secrets_path) {
         Ok(_) => {
-            let secrets = read_public_network_state(&secrets_path)?;
+            let secrets = read_private_network_state(&secrets_path)?;
             state.merge_secrets(&secrets).map_err(|error| {
                 state_error(format!(
                     "applied secrets {} do not match {}: {error}",
@@ -1136,7 +1172,18 @@ fn read_applied_pair(
 }
 
 fn read_public_network_state(path: &Path) -> Result<NetworkState, Error> {
-    validate_public_file(path)?;
+    read_network_state(path, validate_public_file)
+}
+
+fn read_private_network_state(path: &Path) -> Result<NetworkState, Error> {
+    read_network_state(path, validate_private_file)
+}
+
+fn read_network_state(
+    path: &Path,
+    validate: fn(&Path) -> Result<(), Error>,
+) -> Result<NetworkState, Error> {
+    validate(path)?;
     let bytes = fs::read(path).map_err(|error| {
         Error::from_io(format!("read applied state {}", path.display()), &error)
     })?;
@@ -1458,7 +1505,7 @@ fn quarantine_file(
         "{}.corrupt-{timestamp}-{sequence}",
         name.to_string_lossy()
     ));
-    fs::rename(path, &destination).map_err(|error| {
+    move_to_quarantine(path, &destination).map_err(|error| {
         Error::from_io(
             format!(
                 "quarantine corrupt state {} as {}",
@@ -1498,6 +1545,41 @@ fn quarantine_file(
             .display()
             .to_string(),
     ))
+}
+
+fn move_to_quarantine(source: &Path, destination: &Path) -> io::Result<()> {
+    match fs::rename(source, destination) {
+        Ok(()) => Ok(()),
+        Err(error)
+            if error.raw_os_error()
+                == Some(nix::errno::Errno::EXDEV as i32) =>
+        {
+            copy_and_remove(source, destination)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn copy_and_remove(source: &Path, destination: &Path) -> io::Result<()> {
+    let mut input = File::open(source)?;
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(destination)?;
+    if let Err(error) =
+        io::copy(&mut input, &mut output).and_then(|_| output.sync_all())
+    {
+        drop(output);
+        let _ = fs::remove_file(destination);
+        return Err(error);
+    }
+    drop(output);
+    if let Err(error) = fs::remove_file(source) {
+        let _ = fs::remove_file(destination);
+        return Err(error);
+    }
+    Ok(())
 }
 
 fn generate_secret() -> Result<String, Error> {

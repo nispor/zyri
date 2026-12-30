@@ -21,7 +21,7 @@ use super::{
     APPLIED_CONFIG_FILE, APPLIED_LAST_GOOD_CONFIG_FILE,
     APPLIED_LAST_GOOD_SECRETS_FILE, APPLIED_SECRETS_FILE, AtomicWriteStage,
     DHCP_LEASES_FILE, LoadedConfiguration, PersistenceStore,
-    QUARANTINE_DIRECTORY, REVISION_FILE, write_atomic,
+    QUARANTINE_DIRECTORY, REVISION_FILE, copy_and_remove, write_atomic,
 };
 
 static COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -525,5 +525,45 @@ fn fail_closed_rejects_a_corrupt_dhcp_lease_snapshot() {
     let (store, _) = open_store(&root, RestorePolicy::FailClosed)
         .expect("fail-closed store");
     assert!(store.load_dhcp4_leases().is_err());
+    fs::remove_dir_all(root).expect("remove test root");
+}
+
+#[test]
+fn quarantine_copy_fallback_moves_file_with_private_mode() {
+    let root = test_root();
+    let source = root.join("state").join("corrupt.yml");
+    let destination = root.join("runtime").join("quarantine.yml");
+    write_private(&source, b"corrupt");
+    create_private_directory(&root.join("runtime"));
+    copy_and_remove(&source, &destination).expect("copy fallback");
+    assert!(!source.exists());
+    assert_eq!(fs::read(&destination).expect("copied data"), b"corrupt");
+    assert_eq!(
+        fs::metadata(&destination)
+            .expect("destination metadata")
+            .permissions()
+            .mode()
+            & 0o777,
+        0o600
+    );
+    fs::remove_dir_all(root).expect("remove test root");
+}
+
+#[test]
+fn world_readable_secret_sidecar_is_rejected() {
+    let root = test_root();
+    let (store, _) = open(&root);
+    store
+        .commit(&LoadedConfiguration::new(1, wifi_desired()))
+        .expect("commit applied configuration");
+    drop(store);
+    let secrets_path = root.join("config").join(APPLIED_SECRETS_FILE);
+    fs::set_permissions(&secrets_path, fs::Permissions::from_mode(0o644))
+        .expect("make secret sidecar readable");
+    let (_, loaded) = open(&root);
+    assert!(loaded.is_none(), "world-readable secrets must be rejected");
+    let error = open_store(&root, RestorePolicy::FailClosed)
+        .expect_err("fail-closed must reject public secret sidecar");
+    assert_eq!(error.code(), ErrorCode::StateCorrupt);
     fs::remove_dir_all(root).expect("remove test root");
 }
