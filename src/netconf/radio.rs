@@ -172,13 +172,7 @@ impl Rfkill {
         let targets = desired.resolve_targets(&present)?;
         if targets.is_empty() {
             return Ok(RadioApplyRecord {
-                original: before
-                    .switches
-                    .iter()
-                    .map(|switch| {
-                        (switch.index, switch.subsystem, switch.soft_blocked)
-                    })
-                    .collect(),
+                original: Vec::new(),
                 changed: false,
             });
         }
@@ -203,16 +197,7 @@ impl Rfkill {
             ));
         }
 
-        let record = RadioApplyRecord {
-            original: before
-                .switches
-                .iter()
-                .map(|switch| {
-                    (switch.index, switch.subsystem, switch.soft_blocked)
-                })
-                .collect(),
-            changed: false,
-        };
+        let mut original = Vec::new();
         let mut changed = false;
         for switch in &before.switches {
             let Some(power) = targets.get(&switch.subsystem) else {
@@ -222,12 +207,22 @@ impl Rfkill {
             if switch.soft_blocked == blocked {
                 continue;
             }
+            original.push((
+                switch.index,
+                switch.subsystem,
+                switch.soft_blocked,
+            ));
             changed = true;
             if let Err(error) = write_soft(&self.root, switch.index, blocked) {
+                let record = RadioApplyRecord {
+                    original,
+                    changed: false,
+                };
                 let restore = self.restore(&record);
                 return Err(with_rollback_failure(error, restore));
             }
         }
+        let record = RadioApplyRecord { original, changed };
 
         let after = match self.inventory() {
             Ok(after) => after,
@@ -240,7 +235,7 @@ impl Rfkill {
             let restore = self.restore(&record);
             return Err(with_rollback_failure(error, restore));
         }
-        Ok(RadioApplyRecord { changed, ..record })
+        Ok(record)
     }
 
     /// Restores the soft states captured before an apply.

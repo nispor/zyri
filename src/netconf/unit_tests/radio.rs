@@ -135,6 +135,33 @@ fn apply_subsystem_only_changes_target_and_verifies() {
 }
 
 #[test]
+fn restore_does_not_clobber_unrelated_switch_changes() {
+    let root = temp_root("restore-scope");
+    add_switch(&root, 0, "wlan", "phy0", true, false);
+    add_switch(&root, 1, "bluetooth", "hci0", false, false);
+    let rfkill = Rfkill::new(&root);
+
+    let record = rfkill
+        .apply(&RadioConfig::with_subsystem(
+            RadioSubsystem::Wifi,
+            RadioPower::On,
+        ))
+        .expect("apply");
+    fs::write(root.join("rfkill1").join("soft"), "1\n")
+        .expect("change unrelated switch");
+
+    rfkill.restore(&record).expect("restore");
+    let snapshot = rfkill.inventory().expect("snapshot");
+    assert!(snapshot.switches[0].soft_blocked, "Wi-Fi must be restored");
+    assert!(
+        snapshot.switches[1].soft_blocked,
+        "unrelated Bluetooth change must be preserved"
+    );
+
+    fs::remove_dir_all(root).expect("remove fake rfkill root");
+}
+
+#[test]
 fn apply_hard_block_fails_without_mutation() {
     let root = temp_root("hard");
     add_switch(&root, 0, "wlan", "phy0", true, true);
