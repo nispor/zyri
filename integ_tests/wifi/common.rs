@@ -97,36 +97,49 @@ fn ensure_hwsim_loaded(radios: usize) {
 /// Restores the shared simulated radios to the state of a fresh module load.
 fn reset_hwsim_interfaces() {
     run_quiet("rfkill", &["unblock", "wifi"]);
-    run_quiet("ip", &["link", "del", "zyri-wifi-dum0"]);
 
     // Move every interface to a temporary name first so restoring wlanN
     // names cannot collide with an interface that still holds that name.
     let interfaces = hwsim_interfaces();
-    for (index, interface) in interfaces.iter().enumerate() {
-        let wanted = format!("wlan{index}");
-        if interface.name != wanted {
-            let temporary = format!("zyri-hwsim-tmp{index}");
-            run_quiet("ip", &["link", "set", &interface.name, "down"]);
-            run_quiet(
-                "ip",
-                &["link", "set", &interface.name, "name", &temporary],
-            );
+    let needs_rename = interfaces
+        .iter()
+        .enumerate()
+        .any(|(index, interface)| interface.name != format!("wlan{index}"));
+    if needs_rename {
+        let mut commands = Vec::new();
+        for (index, interface) in interfaces.iter().enumerate() {
+            let wanted = format!("wlan{index}");
+            if interface.name != wanted {
+                let temporary = format!("zyri-hwsim-tmp{index}");
+                commands.push(format!("link set {} down", interface.name));
+                commands.push(format!(
+                    "link set {} name {temporary}",
+                    interface.name
+                ));
+            }
         }
+        run_ip_batch(&commands);
     }
 
     let interfaces = hwsim_interfaces();
+    let mut commands = vec!["link del zyri-wifi-dum0".to_owned()];
     for (index, interface) in interfaces.iter().enumerate() {
         let wanted = format!("wlan{index}");
         if interface.name != wanted {
-            run_quiet("ip", &["link", "set", &interface.name, "down"]);
-            run_quiet("ip", &["link", "set", &interface.name, "name", &wanted]);
+            commands.push(format!("link set {} down", interface.name));
+            commands.push(format!("link set {} name {wanted}", interface.name));
         }
-        run_quiet("ip", &["link", "set", &wanted, "down"]);
+        commands.push(format!("link set {wanted} down"));
+        commands.push(format!("addr flush dev {wanted}"));
+        commands.push(format!("-6 addr flush dev {wanted}"));
+        commands.push(format!("route flush dev {wanted}"));
+        commands.push(format!("-6 route flush dev {wanted}"));
+    }
+    run_ip_batch(&commands);
+
+    for (index, interface) in interfaces.iter().enumerate() {
+        let wanted = format!("wlan{index}");
         run_quiet("iw", &["dev", &wanted, "set", "type", "managed"]);
-        run_quiet("ip", &["addr", "flush", "dev", &wanted]);
-        run_quiet("ip", &["-6", "addr", "flush", "dev", &wanted]);
-        run_quiet("ip", &["route", "flush", "dev", &wanted]);
-        run_quiet("ip", &["-6", "route", "flush", "dev", &wanted]);
         run_quiet("iw", &["phy", &interface.phy, "set", "txpower", "auto"]);
         if Path::new("/run/NetworkManager").exists() {
             run_quiet("nmcli", &["device", "set", &wanted, "managed", "no"]);
@@ -140,15 +153,40 @@ fn reset_hwsim_interfaces() {
             let path = format!("/proc/sys/net/ipv6/conf/{wanted}/{key}");
             let _ = fs::write(path, format!("{value}\n"));
         }
-        run_quiet("ip", &["link", "set", &wanted, "up"]);
-        if index == 0 {
-            // Clear stale BSS entries from the previous test case.
-            run_quiet(
-                "iw",
-                &["dev", &wanted, "scan", "flush", "freq", "2412", "2437"],
-            );
+    }
+
+    let up_commands = interfaces
+        .iter()
+        .enumerate()
+        .map(|(index, _)| format!("link set wlan{index} up"))
+        .collect::<Vec<_>>();
+    run_ip_batch(&up_commands);
+
+    if !interfaces.is_empty() {
+        // Clear stale BSS entries from the previous test case.
+        run_quiet(
+            "iw",
+            &["dev", "wlan0", "scan", "flush", "freq", "2412", "2437"],
+        );
+    }
+}
+
+fn run_ip_batch(commands: &[String]) {
+    let Ok(mut child) = ProcessCommand::new("ip")
+        .args(["-force", "-batch", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        for command in commands {
+            let _ = writeln!(stdin, "{command}");
         }
     }
+    let _ = child.wait();
 }
 
 fn run_quiet(program: &str, arguments: &[&str]) {
