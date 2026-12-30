@@ -43,7 +43,7 @@ mudz = { version = "0.2.0", default-features = false }
 rtnetlink = "1.0.0-rc2"
 nl-udev = "1.0.0"
 nl-wireguard = { version = "1.0.0-rc1", default-features = false, features = ["tokio_socket"] }
-wl-nl80211 = "1.0.0-rc2"
+wl-nl80211 = "=1.0.0-rc2"
 
 # zyri sub-crates
 zyri = { version = "0.1.0", path = "src/lib" }
