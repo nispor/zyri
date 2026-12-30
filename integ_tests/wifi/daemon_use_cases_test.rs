@@ -3752,7 +3752,6 @@ routes:
     - destination: 0.0.0.0/0
       next-hop-interface: {ssid}
       next-hop-address: 172.17.2.1
-      metric: 100
       table-id: 254
 "#
     )
