@@ -6252,6 +6252,13 @@ impl ConfigurationService {
             };
             session.error = None;
         }
+        drop(runtime);
+        if let Err(error) = self.reconcile_resolver(current_observed.as_ref()) {
+            log::warn!(
+                target: "zyrid",
+                "resolver reconciliation failed: {error}"
+            );
+        }
         Ok(())
     }
 
@@ -6737,6 +6744,13 @@ impl ConfigurationService {
                 Dhcp4SessionState::Released
             };
             session.error = None;
+        }
+        drop(runtime);
+        if let Err(error) = self.reconcile_resolver(current_observed.as_ref()) {
+            log::warn!(
+                target: "zyrid",
+                "resolver reconciliation failed: {error}"
+            );
         }
         Ok(())
     }
