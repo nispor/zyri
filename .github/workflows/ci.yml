@@ -9,18 +9,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          git clone https://github.com/cathay4t/shuli.git ../shuli
-          git -C ../shuli checkout 2e1cfe5
-          mkdir -p ../netlink
-          git clone https://github.com/rust-netlink/wl-nl80211.git \
-            ../netlink/wl-nl80211
-          git -C ../netlink/wl-nl80211 checkout 0edceb6
-          git clone https://github.com/rust-netlink/nl-udev.git \
-            ../netlink/nl-udev
-          git -C ../netlink/nl-udev checkout 601e591
-          git clone https://github.com/cathay4t/mudz.git ../mudz
-          git -C ../mudz checkout c01cc46
       - uses: dtolnay/rust-toolchain@1.96.0
         with:
           components: clippy,rustfmt
