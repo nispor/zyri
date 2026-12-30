@@ -41,12 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Limit route-rule conflict detection to matching selectors.
-      `plan_rules()` treats any pre-existing rule with the same family,
-      priority, and action/table as a conflict, rejecting valid sibling
-      rules with different source, destination, interface, or mark
-      selectors. Compare selector fields and add a planner test.
-
 - [ ] Match either permanent or current MAC for MAC-identified profiles.
       `LinkSelector::matches()` and `interface_matches()` use
       `permanent_mac_address.or(mac_address)`, so a changed current MAC

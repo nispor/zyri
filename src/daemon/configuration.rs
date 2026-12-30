@@ -5975,11 +5975,7 @@ impl ConfigurationService {
             .deadline()
             .min(Instant::now() + Duration::from_secs(2));
         let observed = self.fresh(deadline).ok()?;
-        addresses.iter().find_map(|id| {
-            observed
-                .interface_has_address(link, id.address, id.prefix_len)
-                .then(|| id.clone())
-        })
+        select_missing_address(&observed, link, addresses).cloned()
     }
 
     fn run_dhcp6_lease_action(
@@ -8787,6 +8783,16 @@ fn write_log_event(task_id: TaskId, event: &LogEvent) {
             event.message
         );
     }
+}
+
+pub(crate) fn select_missing_address<'a>(
+    observed: &NetworkState,
+    link: LinkId,
+    addresses: &'a [zyri::AddressId],
+) -> Option<&'a zyri::AddressId> {
+    addresses.iter().find(|id| {
+        !observed.interface_has_address(link, id.address, id.prefix_len)
+    })
 }
 
 #[cfg(test)]

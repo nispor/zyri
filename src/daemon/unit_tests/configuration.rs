@@ -12,15 +12,15 @@ use std::{
 };
 
 use zyri::{
-    BaseInterface, Dhcp4Config, Dhcp4Route, DhcpLease4, DhcpLease6, ErrorCode,
-    EthernetInterface, Interface, InterfaceKind, InterfaceLinkState,
+    AddressId, BaseInterface, Dhcp4Config, Dhcp4Route, DhcpLease4, DhcpLease6,
+    ErrorCode, EthernetInterface, Interface, InterfaceKind, InterfaceLinkState,
     InterfaceState, IpPrefix, LinkId, LinkSelector, NetworkOperation,
     NetworkState, ResourceLeaseKey, WifiConfig, WifiPhyInterface, WifiState,
     WireguardInterface,
 };
 
 use crate::{
-    configuration::ConfigurationService,
+    configuration::{ConfigurationService, select_missing_address},
     control::DaemonPolicy,
     dhcp_session::Dhcp4SessionIdentity,
     event::EventBus,
@@ -2795,4 +2795,35 @@ async fn resolver_facts_omit_dhcp_dns_when_interface_auto_dns_disabled() {
         "auto-dns disabled interface leaked DHCP DNS: {facts:?}"
     );
     fs::remove_dir_all(path).expect("remove state directory");
+}
+
+#[test]
+fn dad_failure_selects_the_address_missing_from_observation() {
+    let mut link = live_ethernet("eth0", 7, true, true);
+    link.base_mut().ipv6 = Some(zyri::InterfaceIpv6 {
+        enabled: Some(true),
+        addresses: Some(vec![zyri::InterfaceIpAddr {
+            ip: "2001:db8::1".parse().expect("IPv6 address"),
+            prefix_length: 64,
+            valid_life_time: None,
+            preferred_life_time: None,
+        }]),
+        ..zyri::InterfaceIpv6::default()
+    });
+    let observed = NetworkState::from_interfaces(vec![link]);
+    let id = LinkId::new(7);
+    let present = AddressId {
+        link: id,
+        address: "2001:db8::1".parse().expect("present address"),
+        prefix_len: 64,
+    };
+    let missing = AddressId {
+        link: id,
+        address: "2001:db8::2".parse().expect("missing address"),
+        prefix_len: 64,
+    };
+    assert_eq!(
+        select_missing_address(&observed, id, &[present, missing.clone()]),
+        Some(&missing)
+    );
 }
