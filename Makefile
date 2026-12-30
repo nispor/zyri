@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 CARGO ?= cargo
 PYTHON ?= python3
 SOAK_SECONDS ?= 60
@@ -7,13 +9,13 @@ FORMAT_PACKAGES = $(addprefix --package ,\
 .PHONY: check fmt lint unit-test integ-test binary-layout dependencies deny \
   benchmark soak packaging docs doc-serv
 
-check: fmt lint unit-test integ-test binary-layout dependencies deny
+check: lint unit-test integ-test binary-layout dependencies deny
 
 fmt:
 	$(CARGO) fmt $(FORMAT_PACKAGES) -- --check
 	$(CARGO) fmt --manifest-path integ_tests/Cargo.toml -- --check
 
-lint:
+lint: fmt
 	$(CARGO) clippy --workspace --all-targets -- -D warnings
 	$(CARGO) clippy --manifest-path integ_tests/Cargo.toml --all-targets -- -D warnings
 

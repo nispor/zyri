@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Enforce duplicate-major and CLI dependency architecture policy."""
 
 from collections import defaultdict

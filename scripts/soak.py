@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Run a bounded daemon soak test with show queries and optional apply churn."""
 
 import argparse

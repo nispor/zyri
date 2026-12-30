@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 [Unit]
 Description=Wait for Zyri to configure the network and reach online state
 After=zyri.service

@@ -1,0 +1,16 @@
+header:
+  license:
+    content: |
+      SPDX-License-Identifier: Apache-2.0
+  paths-ignore:
+    - 'target'
+    - 'integ_tests/target'
+    - '**/*.toml'
+    - '**/*.lock'
+    - '**/*.yml'
+    - '**/*.md'
+    - 'CHANGELOG'
+    - 'LICENSE'
+    - '.gitignore'
+    - '.licenserc.yaml'
+  comment: on-failure

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
 """Measure cold start, query latency, idle resources, and clean shutdown."""
 
 import json
