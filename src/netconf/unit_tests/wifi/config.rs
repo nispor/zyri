@@ -39,9 +39,9 @@ fn priority_order_hidden_and_pin_are_forwarded_to_shuli() {
             .collect::<Vec<_>>(),
         vec!["Home", "Pinned", "Guest"]
     );
-    assert!(wifi.networks[0].prefered);
-    assert!(wifi.networks[1].prefered);
-    assert!(!wifi.networks[2].prefered);
+    assert!(wifi.networks[0].preferred);
+    assert!(wifi.networks[1].preferred);
+    assert!(!wifi.networks[2].preferred);
     assert!(wifi.networks[1].hidden);
     assert_eq!(
         wifi.networks[1].bssid,

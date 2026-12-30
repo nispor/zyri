@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use shuli_wifi::{BssInfo, SecurityType, WifiClient};
+use shuli_wifi::{WifiBssInfo, WifiClient, WifiSecurityType};
 use zyri::{Error, format_mac_address};
 use zyri_ipc::{
     WifiAuthType, WifiAuthTypeDetailed, WifiScanResult, signal_dbm_to_percent,
@@ -58,11 +58,12 @@ pub fn scan(
 fn merge_scan_results(
     results: &mut BTreeMap<String, WifiScanResult>,
     interface: &str,
-    entries: &[(BssInfo, Vec<u8>)],
+    entries: &[shuli_wifi::WifiScanResult],
     hidden_ssids: Option<&[String]>,
 ) {
-    for (bss, ies) in entries {
-        let Some(ssid) = extract_ssid(ies) else {
+    for entry in entries {
+        let bss = &entry.bss;
+        let Some(ssid) = extract_ssid(&entry.ies) else {
             continue;
         };
         if ssid.is_empty() {
@@ -126,19 +127,19 @@ fn extract_ssid(ies: &[u8]) -> Option<String> {
     None
 }
 
-fn auth_type(bss: &BssInfo) -> WifiAuthTypeDetailed {
+fn auth_type(bss: &WifiBssInfo) -> WifiAuthTypeDetailed {
     let (akm, cipher) = rsn_suites(&bss.ap_rsne);
     let auth_type = match bss.security {
-        SecurityType::Open => WifiAuthType::Open,
-        SecurityType::Wpa2Psk
-        | SecurityType::Wpa2PskSha256
-        | SecurityType::FtPsk => WifiAuthType::Wpa2Psk,
-        SecurityType::Sae
-        | SecurityType::SaeExtKey
-        | SecurityType::FtSae
-        | SecurityType::FtSaeExtKey => WifiAuthType::Wpa3Psk,
-        SecurityType::Owe => WifiAuthType::Unknown,
-        SecurityType::Wpa2Ent | SecurityType::Wpa2EntSha256 => {
+        WifiSecurityType::Open => WifiAuthType::Open,
+        WifiSecurityType::Wpa2Psk
+        | WifiSecurityType::Wpa2PskSha256
+        | WifiSecurityType::FtPsk => WifiAuthType::Wpa2Psk,
+        WifiSecurityType::Sae
+        | WifiSecurityType::SaeExtKey
+        | WifiSecurityType::FtSae
+        | WifiSecurityType::FtSaeExtKey => WifiAuthType::Wpa3Psk,
+        WifiSecurityType::Owe => WifiAuthType::Unknown,
+        WifiSecurityType::Wpa2Ent | WifiSecurityType::Wpa2EntSha256 => {
             WifiAuthType::Unknown
         }
         _ => WifiAuthType::Unknown,
@@ -272,7 +273,7 @@ fn akm_name(suite: [u8; 4]) -> String {
     }
 }
 
-fn wifi_generation(bss: &BssInfo) -> Option<u32> {
+fn wifi_generation(bss: &WifiBssInfo) -> Option<u32> {
     if bss.eht {
         Some(7)
     } else if bss.he {

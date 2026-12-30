@@ -2,7 +2,7 @@
 
 use std::cmp::Reverse;
 
-use shuli_wifi::{NetworkConfig, WifiConfig};
+use shuli_wifi::{WifiConfig, WifiNetworkConfig};
 use zyri::{WifiProfile, parse_mac_address};
 
 use crate::wifi::state::WifiInterfaceConfig;
@@ -30,7 +30,7 @@ pub fn shuli_config(config: &WifiInterfaceConfig) -> Option<WifiConfig> {
 
     let mut wifi = WifiConfig::new(&config.interface);
     for profile in networks {
-        let mut network = NetworkConfig::new(&profile.ssid);
+        let mut network = WifiNetworkConfig::new(&profile.ssid);
         if let Some(password) = profile.password.as_deref() {
             network.set_password(password);
         }
@@ -38,7 +38,7 @@ pub fn shuli_config(config: &WifiInterfaceConfig) -> Option<WifiConfig> {
             network.set_bssid(parse_mac_address(bssid).ok());
         }
         network.set_hidden(profile.hidden);
-        network.set_prefered(profile.priority == highest_priority);
+        network.set_preferred(profile.priority == highest_priority);
         network.roaming = profile.roaming;
         network.roaming_threshold = profile.roaming_threshold_dbm;
         wifi.networks.push(network);

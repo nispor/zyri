@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use shuli_wifi::{BssInfo, SecurityType};
+use shuli_wifi::{WifiBssInfo, WifiSecurityType};
 
 use super::{auth_type, rsn_suites};
 
@@ -18,8 +18,8 @@ fn rsn_ie(akm: u8) -> Vec<u8> {
     ie
 }
 
-fn bss(akm: u8, security: SecurityType) -> BssInfo {
-    let mut bss = BssInfo::default();
+fn bss(akm: u8, security: WifiSecurityType) -> WifiBssInfo {
+    let mut bss = WifiBssInfo::default();
     bss.ap_rsne = rsn_ie(akm);
     bss.security = security;
     bss
@@ -38,7 +38,7 @@ fn rsn_sae_reports_sae_and_ccmp() {
     assert_eq!(akm, vec!["SAE"]);
     assert_eq!(cipher, vec!["CCMP"]);
 
-    let detail = auth_type(&bss(8, SecurityType::Sae));
+    let detail = auth_type(&bss(8, WifiSecurityType::Sae));
     assert_eq!(detail.auth_type, zyri_ipc::WifiAuthType::Wpa3Psk);
     assert_eq!(detail.akm, vec!["SAE"]);
     assert_eq!(detail.cipher, vec!["CCMP"]);
@@ -46,7 +46,7 @@ fn rsn_sae_reports_sae_and_ccmp() {
 
 #[test]
 fn rsn_enterprise_akm_is_reported_without_a_simplified_type() {
-    let detail = auth_type(&bss(1, SecurityType::Wpa2Ent));
+    let detail = auth_type(&bss(1, WifiSecurityType::Wpa2Ent));
     assert_eq!(detail.auth_type, zyri_ipc::WifiAuthType::Unknown);
     assert_eq!(detail.akm, vec!["802.1X"]);
     assert_eq!(detail.cipher, vec!["CCMP"]);

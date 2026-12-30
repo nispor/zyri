@@ -226,15 +226,12 @@ impl MacsecWorker {
                             return;
                         }
                     };
-                let shuli = ShuliMacsecConfig {
-                    cak: config.cak,
-                    ckn: config.ckn,
-                    key_server_priority: config.key_server_priority,
-                    can_be_key_server: config.can_be_key_server,
-                    macsec_iface: Some(config.interface.clone()),
-                    replay_window: config.replay_window,
-                    encrypt: config.encrypt,
-                };
+                let shuli = ShuliMacsecConfig::new(config.cak, config.ckn)
+                    .with_key_server_priority(config.key_server_priority)
+                    .with_can_be_key_server(config.can_be_key_server)
+                    .with_macsec_iface(config.interface.clone())
+                    .with_replay_window(config.replay_window)
+                    .with_encrypt(config.encrypt);
                 let mut client = match runtime.block_on(async {
                     WiredClient::init_with_auth(
                         &config.parent,

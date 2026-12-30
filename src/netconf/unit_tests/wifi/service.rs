@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use shuli_wifi::{ErrorKind, WifiError};
+use shuli_wifi::{WifiError, WifiErrorKind};
 use zyri::ErrorCode;
 
 use super::map_shuli_error;
@@ -9,7 +9,7 @@ use super::map_shuli_error;
 fn credential_failures_are_typed_and_do_not_repeat_secret_material() {
     let error = map_shuli_error(
         "wlan0",
-        WifiError::new(ErrorKind::WrongPassword, "wrong password"),
+        WifiError::new(WifiErrorKind::WrongPassword, "wrong password"),
     );
     assert_eq!(error.code(), ErrorCode::AuthenticationFailed);
     assert_eq!(error.context().interface(), Some("wlan0"));
@@ -17,13 +17,13 @@ fn credential_failures_are_typed_and_do_not_repeat_secret_material() {
 
     let scan = map_shuli_error(
         "wlan0",
-        WifiError::new(ErrorKind::SsidNotFound, "missing SSID"),
+        WifiError::new(WifiErrorKind::SsidNotFound, "missing SSID"),
     );
     assert_eq!(scan.code(), ErrorCode::DependencyUnavailable);
 
     let unsupported = map_shuli_error(
         "wlan0",
-        WifiError::new(ErrorKind::NoSupport, "enterprise-only BSS"),
+        WifiError::new(WifiErrorKind::NoSupport, "enterprise-only BSS"),
     );
     assert_eq!(unsupported.code(), ErrorCode::UnsupportedCapability);
 }

@@ -8,8 +8,8 @@ use std::{
 };
 
 use shuli_wifi::{
-    ErrorKind, InterfaceState, LinkStatus, SecurityType, WifiClient, WifiError,
-    WifiInterface, WifiSubscriptionEvent,
+    WifiClient, WifiError, WifiErrorKind, WifiInterface, WifiInterfaceState,
+    WifiLinkStatus, WifiSecurityType, WifiSubscriptionEvent,
 };
 use tokio::sync::mpsc as tokio_mpsc;
 use zyri::{
@@ -557,7 +557,7 @@ fn publish_handles(
 fn publish_shuli_state(
     sink: &WifiEventSink,
     shared: &Arc<RwLock<ManagedWifi>>,
-    state: &InterfaceState,
+    state: &WifiInterfaceState,
 ) {
     let interface = state.name.to_string();
     let profile = shared
@@ -579,7 +579,7 @@ fn publish_shuli_state(
         interface,
         profile,
         revision: state.revision,
-        connected: state.link == LinkStatus::Connected,
+        connected: state.link == WifiLinkStatus::Connected,
         ssid,
         error,
     });
@@ -610,7 +610,7 @@ fn build_facts(
                 map_shuli_state(&state)
             };
         }
-        if state.link == LinkStatus::Connected && config.active() {
+        if state.link == WifiLinkStatus::Connected && config.active() {
             facts.observed = observed_from_state(&state);
             facts.network_key = facts
                 .observed
@@ -651,17 +651,17 @@ fn build_facts(
     facts
 }
 
-fn map_shuli_state(state: &InterfaceState) -> WifiLinkState {
+fn map_shuli_state(state: &WifiInterfaceState) -> WifiLinkState {
     match state.link {
-        LinkStatus::Connected => WifiLinkState::AddressConfiguration,
-        LinkStatus::Connecting if state.scanning => WifiLinkState::Scanning,
-        LinkStatus::Connecting | LinkStatus::Roaming => {
+        WifiLinkStatus::Connected => WifiLinkState::AddressConfiguration,
+        WifiLinkStatus::Connecting if state.scanning => WifiLinkState::Scanning,
+        WifiLinkStatus::Connecting | WifiLinkStatus::Roaming => {
             WifiLinkState::Associating
         }
-        LinkStatus::Disconnecting
-        | LinkStatus::Disconnected
-        | LinkStatus::Retrying
-        | LinkStatus::Unavailable
+        WifiLinkStatus::Disconnecting
+        | WifiLinkStatus::Disconnected
+        | WifiLinkStatus::Retrying
+        | WifiLinkStatus::Unavailable
         | _ => WifiLinkState::Reconnecting,
     }
 }
@@ -675,7 +675,7 @@ fn fatal_zyri_error(error: &Error) -> bool {
     )
 }
 
-fn observed_from_state(state: &InterfaceState) -> Option<WifiObserved> {
+fn observed_from_state(state: &WifiInterfaceState) -> Option<WifiObserved> {
     let current = state.current_link.as_ref()?;
     if current.ssid.is_empty() {
         return None;
@@ -706,26 +706,26 @@ fn observed_from_state(state: &InterfaceState) -> Option<WifiObserved> {
 fn fatal_shuli_error(error: &WifiError) -> bool {
     matches!(
         error.kind,
-        ErrorKind::WrongPassword
-            | ErrorKind::AuthFailed
-            | ErrorKind::SaeFailed
-            | ErrorKind::HandshakeFailed
-            | ErrorKind::KeyInstallFailed
-            | ErrorKind::NoSupport
+        WifiErrorKind::WrongPassword
+            | WifiErrorKind::AuthFailed
+            | WifiErrorKind::SaeFailed
+            | WifiErrorKind::HandshakeFailed
+            | WifiErrorKind::KeyInstallFailed
+            | WifiErrorKind::NoSupport
     )
 }
 
-fn map_security(security: SecurityType) -> WifiSecurity {
+fn map_security(security: WifiSecurityType) -> WifiSecurity {
     match security {
-        SecurityType::Open => WifiSecurity::Open,
-        SecurityType::Wpa2Psk
-        | SecurityType::Wpa2PskSha256
-        | SecurityType::FtPsk => WifiSecurity::Wpa2Psk,
-        SecurityType::Sae
-        | SecurityType::SaeExtKey
-        | SecurityType::FtSae
-        | SecurityType::FtSaeExtKey
-        | SecurityType::Owe => WifiSecurity::Wpa3Psk,
+        WifiSecurityType::Open => WifiSecurity::Open,
+        WifiSecurityType::Wpa2Psk
+        | WifiSecurityType::Wpa2PskSha256
+        | WifiSecurityType::FtPsk => WifiSecurity::Wpa2Psk,
+        WifiSecurityType::Sae
+        | WifiSecurityType::SaeExtKey
+        | WifiSecurityType::FtSae
+        | WifiSecurityType::FtSaeExtKey
+        | WifiSecurityType::Owe => WifiSecurity::Wpa3Psk,
         _ => WifiSecurity::Open,
     }
 }
@@ -733,55 +733,51 @@ fn map_security(security: SecurityType) -> WifiSecurity {
 /// Maps a shuli error into a stable Zyri error without secret material.
 pub fn map_shuli_error(interface: &str, error: WifiError) -> Error {
     let (code, retryability, message) = match error.kind {
-        ErrorKind::WrongPassword => (
+        WifiErrorKind::WrongPassword => (
             ErrorCode::AuthenticationFailed,
             Retryability::AfterExternalChange,
             "wrong password for Wi-Fi network".to_owned(),
         ),
-        ErrorKind::AuthFailed
-        | ErrorKind::SaeFailed
-        | ErrorKind::HandshakeFailed
-        | ErrorKind::KeyInstallFailed => (
+        WifiErrorKind::AuthFailed
+        | WifiErrorKind::SaeFailed
+        | WifiErrorKind::HandshakeFailed
+        | WifiErrorKind::KeyInstallFailed => (
             ErrorCode::AuthenticationFailed,
             Retryability::AfterExternalChange,
             error.msg,
         ),
-        ErrorKind::NoSupport => (
+        WifiErrorKind::NoSupport => (
             ErrorCode::UnsupportedCapability,
             Retryability::Never,
             error.msg,
         ),
-        ErrorKind::InterfaceNotFound => {
+        WifiErrorKind::InterfaceNotFound => {
             (ErrorCode::NotFound, Retryability::AfterDelay, error.msg)
         }
-        ErrorKind::InvalidConfig | ErrorKind::Config => {
+        WifiErrorKind::InvalidConfig | WifiErrorKind::Config => {
             (ErrorCode::InvalidRequest, Retryability::Never, error.msg)
         }
-        ErrorKind::Nl80211 => (
+        WifiErrorKind::Nl80211 => (
             ErrorCode::DependencyUnavailable,
             Retryability::AfterDelay,
             error.msg,
         ),
-        ErrorKind::ScanFailed
-        | ErrorKind::ConnectFailed
-        | ErrorKind::SsidNotFound
-        | ErrorKind::ConfigNotFound => (
+        WifiErrorKind::ScanFailed
+        | WifiErrorKind::ConnectFailed
+        | WifiErrorKind::SsidNotFound => (
             ErrorCode::DependencyUnavailable,
             Retryability::AfterDelay,
             error.msg,
         ),
-        ErrorKind::NetlinkDecode => {
+        WifiErrorKind::NetlinkDecode => {
             (ErrorCode::Protocol, Retryability::AfterDelay, error.msg)
         }
-        ErrorKind::Roaming => {
+        WifiErrorKind::Roaming => {
             (ErrorCode::Conflict, Retryability::AfterDelay, error.msg)
         }
-        ErrorKind::Deprecated => (
-            ErrorCode::UnsupportedCapability,
-            Retryability::Never,
-            error.msg,
-        ),
-        ErrorKind::Io => (ErrorCode::Io, Retryability::AfterDelay, error.msg),
+        WifiErrorKind::Io => {
+            (ErrorCode::Io, Retryability::AfterDelay, error.msg)
+        }
         _ => (ErrorCode::Io, Retryability::AfterDelay, error.msg),
     };
     Error::new(code, message, retryability).with_context(
