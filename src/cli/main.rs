@@ -223,7 +223,11 @@ fn wait_online(
         } else {
             wait_online_request_deadline(remaining, request_deadline_ms)
         };
-        let reply = client.execute(Command::ShowRunning, request_deadline)?;
+        let reply = client
+            .execute(Command::ShowRunning, request_deadline)
+            .map_err(|error| {
+                wait_online_poll_error(error, config.timeout_sec)
+            })?;
         let ReplyPayload::RunningState { state_yaml, .. } = reply else {
             return Err(invalid_argument(
                 "daemon returned an unexpected running state reply",
@@ -266,6 +270,14 @@ fn wait_online_timeout(timeout_sec: u32) -> Error {
         Retryability::AfterExternalChange,
     )
     .with_context(ErrorContext::default().with_operation("wait_online"))
+}
+
+fn wait_online_poll_error(error: Error, timeout_sec: u32) -> Error {
+    if error.code() == ErrorCode::Timeout {
+        wait_online_timeout(timeout_sec)
+    } else {
+        error
+    }
 }
 
 #[derive(Debug)]
@@ -457,9 +469,13 @@ fn parse_args(
                 .get_one::<String>("ifname-or-profile")
                 .expect("clap requires interface or profile name")
                 .clone();
+            let task_deadline_ms = matches
+                .get_one::<u64>("timeout")
+                .copied()
+                .unwrap_or(DEFAULT_TASK_DEADLINE_MS);
             output_mode = OutputMode::Edit {
                 name,
-                task_deadline_ms: DEFAULT_TASK_DEADLINE_MS,
+                task_deadline_ms,
             };
             Command::ShowConfig {
                 include_secrets: false,
@@ -561,12 +577,8 @@ fn parse_args(
             )));
         }
     };
-    if !deadline_explicit
-        && (matches!(&command, Command::WifiScan { dump: false, .. })
-            || (matches!(&output_mode, OutputMode::Radio)
-                && matches!(&command, Command::Apply { .. })))
-    {
-        deadline_ms = MAX_REQUEST_DEADLINE_MS;
+    if !deadline_explicit {
+        deadline_ms = default_request_deadline(&command, &output_mode);
     }
     Ok(Some(Options {
         socket,
@@ -574,6 +586,40 @@ fn parse_args(
         command,
         output_mode,
     }))
+}
+
+fn default_request_deadline(
+    command: &Command,
+    output_mode: &OutputMode,
+) -> u64 {
+    let task_deadline_ms = match command {
+        Command::Apply {
+            task_deadline_ms, ..
+        }
+        | Command::Up {
+            task_deadline_ms, ..
+        }
+        | Command::Down {
+            task_deadline_ms, ..
+        }
+        | Command::WifiConnect {
+            task_deadline_ms, ..
+        } => Some(*task_deadline_ms),
+        Command::ShowConfig { .. } => match output_mode {
+            OutputMode::Edit {
+                task_deadline_ms, ..
+            } => Some(*task_deadline_ms),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(task_deadline_ms) = task_deadline_ms {
+        return task_deadline_ms.clamp(1, MAX_REQUEST_DEADLINE_MS);
+    }
+    if matches!(command, Command::WifiScan { dump: false, .. }) {
+        return MAX_REQUEST_DEADLINE_MS;
+    }
+    DEFAULT_REQUEST_DEADLINE_MS
 }
 
 fn cli() -> clap::Command {
@@ -718,6 +764,15 @@ fn cli() -> clap::Command {
                             "Interface or profile name; uses the saved \
                              configuration when present, otherwise current \
                              running state",
+                        ),
+                )
+                .arg(
+                    clap::Arg::new("timeout")
+                        .long("timeout")
+                        .value_name("DURATION")
+                        .value_parser(parse_duration_value)
+                        .help(
+                            "Bound the apply operation, for example 60s or 2m",
                         ),
                 ),
         )

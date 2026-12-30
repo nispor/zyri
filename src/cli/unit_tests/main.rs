@@ -11,8 +11,8 @@ use super::{
     CliIfaceBrief, DEFAULT_TASK_DEADLINE_MS, OutputMode, ShowQuery,
     ShowSection, ShowSelection, brief_state, configured_interfaces,
     create_edit_file, filter_edit_state, is_configured_iface, parse_args,
-    parse_duration_value, select_edit_state, wait_online_request_deadline,
-    wait_online_timeout,
+    parse_duration_value, select_edit_state, wait_online_poll_error,
+    wait_online_request_deadline, wait_online_timeout,
 };
 
 fn options(arguments: &[&str]) -> super::Options {
@@ -234,6 +234,15 @@ fn wait_online_deadline_and_timeout_are_bounded() {
     let error = wait_online_timeout(30);
     assert_eq!(error.code(), zyri::ErrorCode::Timeout);
     assert_eq!(error.context().operation(), Some("wait_online"));
+
+    let poll_timeout = zyri::Error::new(
+        zyri::ErrorCode::Timeout,
+        "poll timed out",
+        zyri::Retryability::AfterExternalChange,
+    );
+    let mapped = wait_online_poll_error(poll_timeout, 30);
+    assert_eq!(mapped.code(), zyri::ErrorCode::Timeout);
+    assert_eq!(mapped.context().operation(), Some("wait_online"));
 }
 
 #[test]
@@ -934,7 +943,46 @@ fn radio_requires_action_and_rejects_deprecated_wimax() {
     );
     assert_eq!(
         options(&["radio", "all", "on"]).deadline_ms,
-        MAX_REQUEST_DEADLINE_MS
+        DEFAULT_TASK_DEADLINE_MS
+    );
+}
+
+#[test]
+fn task_commands_use_their_task_deadline_as_request_deadline() {
+    let path = std::env::temp_dir()
+        .join(format!("zyri-cli-unit-{}-deadline.yml", std::process::id()));
+    std::fs::write(&path, "version: 1\ninterfaces: []\n")
+        .expect("write configuration");
+    let apply = options(&[
+        "apply",
+        path.to_str().expect("UTF-8 path"),
+        "--timeout",
+        "60s",
+    ]);
+    std::fs::remove_file(&path).expect("remove configuration");
+    assert_eq!(apply.deadline_ms, 60_000);
+
+    let up = options(&["up", "eth1"]);
+    assert_eq!(up.deadline_ms, 120_000);
+
+    let down = options(&["down", "eth1", "--timeout", "45s"]);
+    assert_eq!(down.deadline_ms, 45_000);
+
+    let wifi = options(&["wifi", "connect", "Example", "--no-pass"]);
+    assert_eq!(wifi.deadline_ms, 120_000);
+
+    let explicit =
+        options(&["up", "eth1", "--timeout", "60s", "--timeout-ms", "1000"]);
+    assert_eq!(explicit.deadline_ms, 1000);
+
+    let edit = options(&["edit", "eth1", "--timeout", "45s"]);
+    assert_eq!(edit.deadline_ms, 45_000);
+    assert_eq!(
+        edit.output_mode,
+        OutputMode::Edit {
+            name: "eth1".to_owned(),
+            task_deadline_ms: 45_000,
+        }
     );
 }
 

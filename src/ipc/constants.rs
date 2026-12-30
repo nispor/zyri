@@ -16,7 +16,10 @@ pub const FRAME_READ_POLL_INTERVAL_MS: u64 = 100;
 pub const DEFAULT_REQUEST_DEADLINE_MS: u64 = 5_000;
 
 /// Largest deadline a client may request.
-pub const MAX_REQUEST_DEADLINE_MS: u64 = 30_000;
+///
+/// This covers the longest default operation deadline used by CLI task
+/// commands (`up`, `down`, `wifi connect`).
+pub const MAX_REQUEST_DEADLINE_MS: u64 = 120_000;
 
 /// Text substituted for secret values that are not authorized for exposure.
 pub const REDACTED_SECRET: &str = "[redacted]";

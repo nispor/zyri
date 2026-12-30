@@ -41,14 +41,6 @@
 
 ## Code Review Findings
 
-- [ ] Propagate the CLI task deadline into the request deadline.
-      `zyri apply --timeout 60s`, `up`, `down`, and `wifi connect`
-      tasks are capped by the 5 s default request deadline (and the 30 s
-      `MAX_REQUEST_DEADLINE_MS`), timing out before their task deadline.
-      Raise the request cap to cover the 120 s task defaults, derive the
-      default request deadline from the task deadline, add an `edit`
-      timeout, and map `wait-online` polling timeouts to exit code 124.
-
 - [ ] Isolate and clean up the benchmark and soak harnesses.
       `benchmark.py`/`soak.py` use a temporary state directory but leave
       `--config-dir` at `/etc/zyri`, so root runs can load or overwrite
